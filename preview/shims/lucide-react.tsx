@@ -1,0 +1,55 @@
+// PREVIEW-ONLY stand-in for lucide-react (no network in the build sandbox). The real app uses lucide-react.
+import { forwardRef } from 'react';
+type P = { size?: number; strokeWidth?: number; className?: string; fill?: string; style?: any };
+const mk = (name: string, body: string) => {
+  const C = forwardRef<SVGSVGElement, P>(({ size = 24, strokeWidth = 2, className, fill = 'none', style }, ref) => (
+    <svg ref={ref} width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} style={style} aria-hidden="true" dangerouslySetInnerHTML={{ __html: body }} />
+  ));
+  C.displayName = name; return C;
+};
+const p = (d: string) => `<path d="${d}"/>`;
+const c = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
+export const Home = mk('Home', p('M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'));
+export const Dumbbell = mk('Dumbbell', p('M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11'));
+export const Sparkles = mk('Sparkles', p('M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z'));
+export const TrendingUp = mk('TrendingUp', p('M22 7l-8.5 8.5-5-5L2 17M16 7h6v6'));
+export const User = mk('User', c(12, 8, 4) + p('M4 21a8 8 0 0 1 16 0'));
+export const Play = mk('Play', p('M6 3l14 9-14 9z'));
+export const Pause = mk('Pause', p('M7 4h3v16H7zM14 4h3v16h-3z'));
+export const RotateCcw = mk('RotateCcw', p('M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5'));
+export const ChevronLeft = mk('ChevronLeft', p('M15 18l-6-6 6-6'));
+export const ChevronRight = mk('ChevronRight', p('M9 18l6-6-6-6'));
+export const ChevronDown = mk('ChevronDown', p('M6 9l6 6 6-6'));
+export const Check = mk('Check', p('M20 6L9 17l-5-5'));
+export const X = mk('X', p('M18 6L6 18M6 6l12 12'));
+export const Plus = mk('Plus', p('M12 5v14M5 12h14'));
+export const Minus = mk('Minus', p('M5 12h14'));
+export const SkipForward = mk('SkipForward', p('M5 4l10 8-10 8zM19 5v14'));
+export const Repeat = mk('Repeat', p('M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3'));
+export const Flame = mk('Flame', p('M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z'));
+export const Trophy = mk('Trophy', p('M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4'));
+export const Calendar = mk('Calendar', '<rect x="3" y="4" width="18" height="17" rx="2"/>' + p('M8 2v4M16 2v4M3 10h18'));
+export const Clock = mk('Clock', c(12, 12, 9) + p('M12 7v5l3 2'));
+export const Scale = mk('Scale', p('M12 3v18M7 21h10M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0zM19 7l-3 7a3.5 3.5 0 0 0 6 0z'));
+export const Target = mk('Target', c(12, 12, 9) + c(12, 12, 5) + c(12, 12, 1));
+export const Star = mk('Star', p('M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z'));
+export const Heart = mk('Heart', p('M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 12 6 5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z'));
+export const ThumbsUp = mk('ThumbsUp', p('M7 10v11M15 5.9L14 10h5.8a2 2 0 0 1 2 2.3l-1.4 7A2 2 0 0 1 18.4 21H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3l4-8a3 3 0 0 1 4 3.9z'));
+export const ThumbsDown = mk('ThumbsDown', p('M17 14V3M9 18.1L10 14H4.2a2 2 0 0 1-2-2.3l1.4-7A2 2 0 0 1 5.6 3H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3l-4 8a3 3 0 0 1-4-3.9z'));
+export const Ban = mk('Ban', c(12, 12, 9) + p('M5.6 5.6l12.8 12.8'));
+export const Info = mk('Info', c(12, 12, 9) + p('M12 16v-4M12 8h.01'));
+export const AlertTriangle = mk('AlertTriangle', p('M12 3L2 20h20zM12 9v5M12 17h.01'));
+export const Send = mk('Send', p('M22 2L11 13M22 2l-7 20-4-9-9-4z'));
+export const Camera = mk('Camera', p('M3 7h4l2-3h6l2 3h4v13H3z') + c(12, 13, 4));
+export const Download = mk('Download', p('M12 3v12M7 10l5 5 5-5M5 21h14'));
+export const Trash2 = mk('Trash2', p('M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6'));
+export const Globe = mk('Globe', c(12, 12, 9) + p('M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18'));
+export const LogOut = mk('LogOut', p('M9 21H5V3h4M16 17l5-5-5-5M21 12H9'));
+export const Lock = mk('Lock', '<rect x="4" y="11" width="16" height="10" rx="2"/>' + p('M8 11V7a4 4 0 0 1 8 0v4'));
+export const Zap = mk('Zap', p('M13 2L3 14h9l-1 8 10-12h-9z'));
+export const Moon = mk('Moon', p('M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z'));
+export const Search = mk('Search', c(11, 11, 7) + p('M21 21l-4.3-4.3'));
+export const Timer = mk('Timer', c(12, 14, 8) + p('M10 2h4M12 14V10'));
+export const Shield = mk('Shield', p('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'));
+export const Crown = mk('Crown', p('M3 8l4 4 5-7 5 7 4-4-2 11H5z'));
+export const Bot = mk('Bot', '<rect x="4" y="8" width="16" height="12" rx="3"/>' + p('M12 4v4M9 13h.01M15 13h.01M2 14h2M20 14h2'));

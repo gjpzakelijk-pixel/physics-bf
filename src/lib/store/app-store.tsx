@@ -1,0 +1,231 @@
+'use client';
+// Central client state. UI talks to this; persistence is delegated to a Repository (local or Supabase).
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { analyzeFeedback, applyActions, type CoachAction, type Proposal } from '../engine/adapt';
+import { coachRespond, type CoachReply } from '../engine/coach';
+import { generateProgram } from '../engine/generator';
+import { computePRs } from '../engine/progression';
+import type { Feedback, Note, Preference, Profile, Session, WorkoutDay } from '../engine/types';
+import { makeT, type Locale, type T } from '../i18n';
+import { isoWeek, programStarted, programWeek, todayWeekday } from '../dates';
+import { can, FREE_WEEKLY_AI_ADJUSTMENTS } from '../plan';
+import { buildSeedHistory } from '../seed';
+import type { AppState, Recommendation, Repository } from './types';
+import { emptyState } from './types';
+
+export type CoachMode = 'live' | 'simulated';
+
+interface Ctx {
+  ready: boolean; state: AppState; t: T; locale: Locale; repoKind: Repository['kind'];
+  currentWeek: number; today: WorkoutDay | null; activeSession: Session | null;
+  setLocale(l: Locale): void;
+  completeOnboarding(p: Profile): Promise<void>;
+  updateProfile(p: Profile, regenerate: boolean): Promise<void>;
+  regenerate(): Promise<void>;
+  setPreference(exId: string, pref: Preference): Promise<void>;
+  excludeExercise(exId: string): Promise<void>;
+  startSession(day: WorkoutDay): Session;
+  saveSession(s: Session): void;
+  finishSession(s: Session, fb: Feedback): Promise<{ newPRs: string[] }>;
+  discardSession(id: string): Promise<void>;
+  applyProposal(p: Proposal, source: Recommendation['source'], prompt?: string): Promise<Note[]>;
+  rejectProposal(p: Proposal, source: Recommendation['source'], prompt?: string): Promise<void>;
+  dismissAdapt(): void;
+  askCoach(text: string): Promise<CoachReply & { mode: CoachMode }>;
+  canAdjust(): boolean;
+  logWeight(kg: number): Promise<void>;
+  addPhoto(dataUrl: string): Promise<void>;
+  loadSeed(): Promise<void>;
+  clearSeed(): Promise<void>;
+  setPlan(p: AppState['plan']): void;
+  exportData(): Promise<void>;
+  snapshot(): string;
+  importSnapshot(text: string): Promise<boolean>;
+  deleteData(): Promise<void>;
+}
+
+const AppCtx = createContext<Ctx | null>(null);
+export const useApp = () => { const c = useContext(AppCtx); if (!c) throw new Error('useApp outside provider'); return c; };
+
+export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }: { repo: Repository; children: ReactNode; initialLocale?: Locale; onSignOut?: () => void }) {
+  const [state, setState] = useState<AppState>(emptyState());
+  const [ready, setReady] = useState(false);
+  const [locale, setLocaleState] = useState<Locale>(initialLocale);
+  const stateRef = useRef(state); stateRef.current = state;
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    repo.load().then(s => {
+      if (s) { setState(s); if (s.profile?.locale) setLocaleState(s.profile.locale); }
+      else {
+        const nav = typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('nl') ? 'nl' : initialLocale;
+        setLocaleState(nav as Locale);
+      }
+    }).catch(e => console.error('[formai] load failed', e)).finally(() => setReady(true));
+  }, [repo, initialLocale]);
+
+  const t = useMemo(() => makeT(locale), [locale]);
+  const patch = useCallback((p: Partial<AppState>) => setState(s => ({ ...s, ...p })), []);
+  const meta = (s: AppState) => ({ seedSessionIds: s.seedSessionIds, pendingAdapt: s.pendingAdapt, aiUsage: s.aiUsage, plan: s.plan });
+
+  const currentWeek = state.program ? programWeek(state.program) : 1;
+  const wd = todayWeekday();
+  const today = state.program && programStarted(state.program) ? state.program.days.find(d => d.week === currentWeek && d.weekday === wd) ?? null : null;
+  const activeSession = state.sessions.find(s => s.status !== 'finished') ?? null;
+
+  const setLocale = (l: Locale) => {
+    setLocaleState(l);
+    const p = stateRef.current.profile;
+    if (p) { const np = { ...p, locale: l }; patch({ profile: np }); repo.saveProfile(np); }
+  };
+
+  const completeOnboarding = async (p: Profile) => {
+    const program = generateProgram(p);
+    patch({ profile: p, program });
+    await repo.saveProfile(p); await repo.saveProgram(program, true);
+    if (p.weightKg) { const m = { at: new Date().toISOString(), weightKg: p.weightKg }; setState(s => ({ ...s, measurements: [...s.measurements, m] })); await repo.saveMeasurement(m); }
+  };
+
+  const regenerateWith = async (p: Profile) => {
+    const program = generateProgram(p, { seed: Date.now() % 1e9 });
+    patch({ program, pendingAdapt: null }); await repo.saveProgram(program, true);
+  };
+  const updateProfile = async (p: Profile, regen: boolean) => {
+    patch({ profile: p }); setLocaleState(p.locale); await repo.saveProfile(p);
+    if (regen) await regenerateWith(p);
+  };
+  const regenerate = async () => { if (stateRef.current.profile) await regenerateWith(stateRef.current.profile); };
+
+  const setPreference = async (exId: string, pref: Preference) => {
+    const p = stateRef.current.profile; if (!p) return;
+    const np = { ...p, preferences: { ...p.preferences, [exId]: pref } }; patch({ profile: np }); await repo.saveProfile(np);
+  };
+  const excludeExercise = async (exId: string) => {
+    const p = stateRef.current.profile; if (!p) return;
+    const np = { ...p, excludedExercises: [...new Set([...p.excludedExercises, exId])] }; patch({ profile: np }); await repo.saveProfile(np);
+  };
+
+  const startSession = (day: WorkoutDay): Session => {
+    const s: Session = { id: crypto.randomUUID(), dayId: day.id, startedAt: new Date().toISOString(), pausedMs: 0, status: 'active', exercises: JSON.parse(JSON.stringify(day.exercises)), skipped: [], sets: [] };
+    setState(st => ({ ...st, sessions: [...st.sessions, s] })); repo.saveSession(s);
+    return s;
+  };
+  // Autosave: state updates immediately, persistence is debounced.
+  const saveSession = (s: Session) => {
+    setState(st => ({ ...st, sessions: st.sessions.map(x => (x.id === s.id ? s : x)) }));
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => repo.saveSession(s).catch(e => console.warn('[formai] autosave failed', e)), 600);
+  };
+  const finishSession = async (s: Session, fb: Feedback) => {
+    clearTimeout(saveTimer.current);
+    const before = computePRs(stateRef.current.sessions.filter(x => x.status === 'finished'));
+    const done: Session = { ...s, status: 'finished', finishedAt: s.finishedAt ?? new Date().toISOString(), feedback: fb };
+    const sessions = stateRef.current.sessions.map(x => (x.id === s.id ? done : x));
+    const after = computePRs(sessions.filter(x => x.status === 'finished'));
+    const newPRs = after.filter(a => { const b = before.find(x => x.exerciseId === a.exerciseId); return !b || a.e1rm > b.e1rm; }).map(a => a.exerciseId);
+    const p = stateRef.current.profile!;
+    // Adaptive trainer is a premium feature; while payments are off everyone has it.
+    const proposal = can(stateRef.current.plan, 'adaptive_coach') ? analyzeFeedback(sessions.filter(x => !stateRef.current.seedSessionIds.includes(x.id)), p) : null;
+    const next = { ...stateRef.current, sessions, pendingAdapt: proposal };
+    setState(next);
+    await repo.saveSession(done); await repo.saveMeta(meta(next));
+    return { newPRs };
+  };
+  const discardSession = async (id: string) => {
+    setState(st => ({ ...st, sessions: st.sessions.filter(s => s.id !== id) })); await repo.deleteSessions([id]);
+  };
+
+  const canAdjust = () => {
+    const st = stateRef.current;
+    if (can(st.plan, 'unlimited_adjustments')) return true;
+    return st.aiUsage.week !== isoWeek() || st.aiUsage.count < FREE_WEEKLY_AI_ADJUSTMENTS;
+  };
+
+  const record = async (p: Proposal, source: Recommendation['source'], status: Recommendation['status'], prompt?: string) => {
+    const r: Recommendation = { id: crypto.randomUUID(), at: new Date().toISOString(), source, prompt, actions: p.actions, reasons: p.reasons, status };
+    setState(s => ({ ...s, recommendations: [r, ...s.recommendations] })); await repo.saveRecommendation(r);
+  };
+
+  const applyProposal = async (prop: Proposal, source: Recommendation['source'], prompt?: string) => {
+    const st = stateRef.current;
+    if (!st.program || !st.profile) return [];
+    const { program, profile, changes } = applyActions(st.program, st.profile, prop.actions as CoachAction[], st.sessions, currentWeek, prop.summary);
+    const wk = isoWeek();
+    const aiUsage = { week: wk, count: (st.aiUsage.week === wk ? st.aiUsage.count : 0) + 1 };
+    const next = { ...st, program, profile, aiUsage, pendingAdapt: st.pendingAdapt === prop ? null : st.pendingAdapt };
+    setState(next);
+    await repo.saveProgram(program, true);
+    if (JSON.stringify(profile) !== JSON.stringify(st.profile)) await repo.saveProfile(profile);
+    await repo.saveMeta(meta(next));
+    await record(prop, source, 'accepted', prompt);
+    return changes;
+  };
+  const rejectProposal = async (prop: Proposal, source: Recommendation['source'], prompt?: string) => { await record(prop, source, 'rejected', prompt); };
+  const dismissAdapt = () => { const next = { ...stateRef.current, pendingAdapt: null }; setState(next); repo.saveMeta(meta(next)); };
+
+  const askCoach = async (text: string): Promise<CoachReply & { mode: CoachMode }> => {
+    const st = stateRef.current;
+    const ctx = { profile: st.profile!, program: st.program!, sessions: st.sessions.filter(s => s.status === 'finished'), today, currentWeek, todayWeekday: wd };
+    // Prefer the server route (live AI when ANTHROPIC_API_KEY is set). Falls back to the local rule engine.
+    try {
+      if (repo.kind === 'supabase' || (typeof window !== 'undefined' && (window as any).__FORMAI_API__)) {
+        const res = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: text, locale, context: {
+          profile: ctx.profile, program: ctx.program, sessions: ctx.sessions.slice(-12), todayId: today?.id ?? null, currentWeek, todayWeekday: wd } }) });
+        if (res.ok) return await res.json();
+      }
+    } catch { /* offline or no API — fall through */ }
+    return { ...coachRespond(text, ctx), mode: 'simulated' };
+  };
+
+  const logWeight = async (kg: number) => {
+    const m = { at: new Date().toISOString(), weightKg: kg };
+    const p = stateRef.current.profile ? { ...stateRef.current.profile, weightKg: kg } : null;
+    setState(s => ({ ...s, measurements: [...s.measurements, m], profile: p })); await repo.saveMeasurement(m); if (p) await repo.saveProfile(p);
+  };
+  const addPhoto = async (dataUrl: string) => { const ph = await repo.savePhoto(dataUrl); setState(s => ({ ...s, photos: [...s.photos, ph] })); };
+
+  const loadSeed = async () => {
+    const st = stateRef.current; if (!st.program || !st.profile) return;
+    const { sessions, measurements } = buildSeedHistory(st.program, st.profile.weightKg);
+    const next = { ...st, sessions: [...sessions, ...st.sessions.filter(s => !s.id.startsWith('seed-'))], measurements: [...measurements, ...st.measurements], seedSessionIds: sessions.map(s => s.id) };
+    setState(next);
+    for (const s of sessions) await repo.saveSession(s);
+    for (const m of measurements) await repo.saveMeasurement(m);
+    await repo.saveMeta(meta(next));
+  };
+  const clearSeed = async () => {
+    const st = stateRef.current;
+    const next = { ...st, sessions: st.sessions.filter(s => !st.seedSessionIds.includes(s.id)), seedSessionIds: [] };
+    setState(next); await repo.deleteSessions(st.seedSessionIds); await repo.saveMeta(meta(next));
+  };
+  const setPlan = (plan: AppState['plan']) => { const next = { ...stateRef.current, plan }; setState(next); repo.saveMeta(meta(next)); };
+
+  const exportData = async () => {
+    const blob = await repo.exportAll(stateRef.current);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `formai-export-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  // Portable snapshot of all user data (incl. photos) for moving between the preview, browsers and devices.
+  const snapshot = () => {
+    const { pendingAdapt: _p, ...rest } = stateRef.current;
+    return JSON.stringify({ app: 'formai', version: 1, exportedAt: new Date().toISOString(), state: rest });
+  };
+  const importSnapshot = async (text: string) => {
+    try {
+      const data = JSON.parse(text.trim());
+      const s = data?.app === 'formai' ? data.state : null;
+      if (!s || !s.profile || !s.program || !Array.isArray(s.program.days) || !Array.isArray(s.sessions)) return false;
+      const next: AppState = { ...emptyState(), ...s, pendingAdapt: null };
+      await repo.replaceAll(next);
+      setState(next);
+      if (next.profile?.locale) setLocaleState(next.profile.locale);
+      return true;
+    } catch { return false; }
+  };
+  const deleteData = async () => { await repo.deleteAll(); setState(emptyState()); onSignOut?.(); };
+
+  const value: Ctx = { ready, state, t, locale, repoKind: repo.kind, currentWeek, today, activeSession, setLocale, completeOnboarding, updateProfile, regenerate,
+    setPreference, excludeExercise, startSession, saveSession, finishSession, discardSession, applyProposal, rejectProposal, dismissAdapt, askCoach, canAdjust,
+    logWeight, addPhoto, loadSeed, clearSeed, setPlan, exportData, snapshot, importSnapshot, deleteData };
+  return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
+}

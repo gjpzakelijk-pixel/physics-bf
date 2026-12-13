@@ -1,0 +1,179 @@
+// Core domain types for FORM AI. Shared by client, server, tests and DB seed.
+
+export type Goal =
+  | 'fat_loss' | 'muscle' | 'weight_gain' | 'strength' | 'endurance'
+  | 'athletic' | 'mobility' | 'maintain' | 'recomp';
+
+export type Experience = 'beginner' | 'intermediate' | 'advanced';
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'very_active';
+export type Location = 'commercial_gym' | 'home_gym' | 'home_none' | 'outdoor';
+
+export type Equipment =
+  | 'dumbbells' | 'barbell' | 'cables' | 'bands' | 'kettlebells'
+  | 'machines' | 'pullup_bar' | 'bodyweight' | 'bench';
+
+export type Muscle =
+  | 'chest' | 'back' | 'shoulders' | 'biceps' | 'triceps' | 'forearms'
+  | 'abs' | 'quads' | 'hamstrings' | 'glutes' | 'calves';
+
+export type Pattern =
+  | 'horizontal_push' | 'vertical_push' | 'horizontal_pull' | 'vertical_pull'
+  | 'squat' | 'hinge' | 'lunge' | 'isolation_arm' | 'isolation_shoulder'
+  | 'isolation_leg' | 'core' | 'calf' | 'carry' | 'conditioning';
+
+/** Joints / movements a user can flag as restricted. Hard constraints. */
+export type Restriction =
+  | 'no_overhead' | 'no_spinal_loading' | 'no_deep_knee_flexion' | 'no_jumping'
+  | 'no_wrist_loading' | 'no_hip_hinge_loaded' | 'no_running' | 'no_grip_heavy'
+  | 'no_lying_flat';
+
+export type SportId =
+  | 'boxing' | 'kickboxing' | 'mma' | 'football' | 'running' | 'cycling' | 'swimming'
+  | 'tennis' | 'padel' | 'basketball' | 'hockey' | 'other';
+export type SportIntensity = 'light' | 'moderate' | 'hard';
+/** A sport the user practises outside the gym. Used to schedule and dose gym work around it. */
+export interface SportCommitment { sport: SportId; days: Weekday[]; intensity: SportIntensity; main?: boolean }
+
+export type Preference = 'favorite' | 'enjoy' | 'neutral' | 'dislike' | 'never';
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6; // 0 = Monday
+
+export type Split = 'full_body' | 'upper_lower' | 'push_pull_legs';
+export type Style = 'strength' | 'hypertrophy' | 'athletic' | 'functional' | 'conditioning';
+export interface Note { key: string; params?: Record<string, string | number> }
+
+export interface Exercise {
+  id: string;
+  name: { en: string; nl: string };
+  pattern: Pattern;
+  primary: Muscle[];
+  secondary: Muscle[];
+  equipment: Equipment[];          // ALL required
+  locations: Location[];           // where it is feasible
+  difficulty: 1 | 2 | 3;
+  compound: boolean;
+  /** Restrictions that make this exercise unsafe for the user. */
+  contraindications: Restriction[];
+  instructions: { en: string[]; nl: string[] };
+  breathing: { en: string; nl: string };
+  mistakes: { en: string[]; nl: string[] };
+  /** Pose keyframes used by the SVG demonstration. */
+  demo: DemoSpec;
+}
+
+export interface DemoSpec {
+  pose: PoseKey;
+  /** true once reviewed by a qualified coach. Unverified demos are labelled in the UI. */
+  verified: boolean;
+}
+
+export type PoseKey =
+  | 'press_flat' | 'press_overhead' | 'row' | 'pulldown' | 'pullup' | 'squat' | 'hinge'
+  | 'lunge' | 'curl' | 'triceps' | 'raise' | 'plank' | 'crunch' | 'calf' | 'pushup'
+  | 'carry' | 'bridge' | 'legext' | 'legcurl' | 'jump' | 'dip' | 'fly';
+
+export interface Profile {
+  name: string;
+  age: number;
+  heightCm: number;
+  weightKg: number;
+  targetWeightKg: number;
+  experience: Experience;
+  activity: ActivityLevel;
+  goals: Goal[];
+  primaryGoal: Goal;
+  daysPerWeek: number;              // 1..6
+  preferredDays: Weekday[];
+  restDays: Weekday[];
+  minutesPerWorkout: number;        // 20..120
+  location: Location;
+  equipment: Equipment[];
+  priorityMuscles: Muscle[];
+  preferences: Record<string, Preference>; // exerciseId -> preference
+  restrictions: Restriction[];
+  restrictionNotes: string;
+  sports?: SportCommitment[];      // other sports / main sport (optional, older profiles have none)
+  excludedExercises: string[];      // explicit "cannot perform"
+  locale: 'en' | 'nl';
+  units: 'metric';
+}
+
+export interface Prescription {
+  exerciseId: string;
+  sets: number;
+  repsMin: number;
+  repsMax: number;
+  restSec: number;
+  rpe: number;            // suggested intensity, RPE 1-10
+  timed?: boolean;        // reps are seconds (planks, carries, intervals)
+  priority?: boolean;     // trains a muscle the user prioritised
+  suggestedKg?: number;   // from history; undefined if unknown
+  note?: string;
+}
+
+export interface WorkoutDay {
+  id: string;
+  week: number;
+  weekday: Weekday;
+  title: string;          // i18n key e.g. 'day.upper'
+  deload?: boolean;
+  focus: Muscle[];
+  warmup: string[];       // i18n keys
+  exercises: Prescription[];
+  cooldown: string[];
+  estMinutes: number;
+}
+
+export interface Program {
+  id: string;
+  createdAt: string;
+  split: Split;
+  style: Style;
+  weeks: number;
+  seed: number;
+  days: WorkoutDay[];
+  rationale: Note[];      // i18n keys + params: human explanation of every decision
+  version: number;
+  adjustments: AdjustmentLog[];
+}
+
+export interface AdjustmentLog {
+  at: string;
+  reason: Note;
+  changes: Note[];
+}
+
+export interface SetLog {
+  exerciseId: string;
+  setIndex: number;
+  reps: number;
+  kg: number;
+  completed: boolean;
+  at: string;
+}
+
+export interface Session {
+  id: string;
+  dayId: string;
+  startedAt: string;
+  finishedAt?: string;
+  pausedMs: number;
+  status: 'active' | 'paused' | 'finished';
+  exercises: Prescription[];   // may differ from plan (replaced/added/skipped)
+  skipped: string[];
+  sets: SetLog[];
+  feedback?: Feedback;
+}
+
+export interface Feedback {
+  difficulty: 1 | 2 | 3 | 4 | 5;  // 1 very easy .. 5 max
+  energy: 1 | 2 | 3 | 4 | 5;
+  completedAll: boolean;
+  discomfort: boolean;
+  discomfortNote?: string;
+  recovery: 1 | 2 | 3 | 4 | 5;    // 1 very sore .. 5 fully recovered
+}
+
+export interface Measurement { at: string; weightKg: number }
+export interface PR { exerciseId: string; kg: number; reps: number; e1rm: number; at: string }
+
+export type ReplaceReason = 'dislike' | 'equipment' | 'discomfort' | 'too_hard' | 'too_easy' | 'variation';

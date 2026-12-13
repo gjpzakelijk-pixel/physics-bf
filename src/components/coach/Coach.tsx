@@ -1,0 +1,99 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import type { Proposal } from '@/lib/engine/adapt';
+import type { Note } from '@/lib/engine/types';
+import { noteText } from '@/lib/i18n';
+import { FREE_WEEKLY_AI_ADJUSTMENTS } from '@/lib/plan';
+import { useApp, type CoachMode } from '@/lib/store/app-store';
+import { motion } from '@/ui/motion';
+import { Bot, Check, Send, Sparkles, X } from '@/ui/icons';
+import { Button, Eyebrow, H1, cx } from '@/ui/primitives';
+
+interface Msg { id: string; role: 'user' | 'coach'; text?: string; notes?: Note[]; proposal?: Proposal; mode?: CoachMode; status?: 'open' | 'applied' | 'rejected'; prompt?: string }
+
+export function Coach() {
+  const { t, state, askCoach, applyProposal, rejectProposal, canAdjust } = useApp();
+  const [msgs, setMsgs] = useState<Msg[]>([{ id: 'hello', role: 'coach', notes: [{ key: 'coach.hello', params: { name: state.profile?.name ?? '' } }] }]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [msgs.length, busy]);
+
+  const send = async (text: string) => {
+    const q = text.trim(); if (!q || busy) return;
+    setInput(''); setBusy(true);
+    setMsgs(m => [...m, { id: crypto.randomUUID(), role: 'user', text: q }]);
+    try {
+      const r = await askCoach(q);
+      setMsgs(m => [...m, { id: crypto.randomUUID(), role: 'coach', notes: r.notes, proposal: r.proposal, mode: r.mode, status: r.proposal ? 'open' : undefined, prompt: q }]);
+    } finally { setBusy(false); }
+  };
+
+  const decide = async (msg: Msg, ok: boolean) => {
+    if (!msg.proposal) return;
+    const source = msg.mode === 'live' ? 'live_ai' : 'rules';
+    if (ok) {
+      const changes = await applyProposal(msg.proposal, source, msg.prompt);
+      setMsgs(m => [...m.map(x => (x.id === msg.id ? { ...x, status: 'applied' as const } : x)),
+        { id: crypto.randomUUID(), role: 'coach', notes: [{ key: 'coach.applied', params: { v: (state.program?.version ?? 0) + 1 } }, ...changes] }]);
+    } else {
+      await rejectProposal(msg.proposal, source, msg.prompt);
+      setMsgs(m => [...m.map(x => (x.id === msg.id ? { ...x, status: 'rejected' as const } : x)), { id: crypto.randomUUID(), role: 'coach', notes: [{ key: 'coach.rejected' }] }]);
+    }
+  };
+
+  const suggestions = ['coach.s1', 'coach.s2', 'coach.s3', 'coach.s4', 'coach.s5', 'coach.s6'];
+  const lastMode = [...msgs].reverse().find(m => m.mode)?.mode;
+
+  return (
+    <div className="flex flex-col min-h-[calc(100dvh-140px)]">
+      <header className="pt-2">
+        <Eyebrow className="flex items-center gap-2"><span className={cx('size-1.5 rounded-full', lastMode === 'live' ? 'bg-lime' : 'bg-amber-300')} />{lastMode === 'live' ? t('mode.live') : t('mode.simulated')}</Eyebrow>
+        <H1 className="mt-2">{t('coach.title')}</H1>
+        <p className="text-mute text-[13px] mt-1">{t('coach.sub')}</p>
+      </header>
+
+      <div className="flex-1 space-y-3 mt-5 pb-4">
+        {msgs.map(m => (
+          <motion.div key={m.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
+            {m.role === 'user'
+              ? <div className="max-w-[82%] rounded-[20px] rounded-br-md bg-white text-ink px-4 py-2.5 text-[14.5px]">{m.text}</div>
+              : <div className="max-w-[88%] space-y-2">
+                  <div className="flex items-start gap-2">
+                    <div className="size-7 shrink-0 rounded-full bg-lime text-ink grid place-items-center"><Bot size={15} /></div>
+                    <div className="rounded-[20px] rounded-tl-md bg-coal border border-line px-4 py-3 text-[14.5px] leading-relaxed text-white/90 space-y-2">
+                      {m.notes?.map((n, i) => <p key={i}>{noteText(t, n)}</p>)}
+                      {m.mode && <div className="text-[10px] uppercase tracking-wider text-mute">{m.mode === 'live' ? t('mode.live') : t('mode.simulated')}</div>}
+                    </div>
+                  </div>
+                  {m.proposal && (
+                    <div className="ml-9 rounded-[20px] border border-lime/40 bg-lime/[0.05] p-4">
+                      <div className="flex items-center gap-1.5 text-lime text-[11px] font-bold uppercase tracking-[0.14em]"><Sparkles size={13} />{t('coach.proposal')}</div>
+                      <div className="font-semibold text-[15px] mt-1.5">{noteText(t, m.proposal.summary)}</div>
+                      {m.proposal.reasons.map((r, i) => <p key={i} className="text-[12.5px] text-white/65 mt-1">{noteText(t, r)}</p>)}
+                      {m.status === 'open' && (canAdjust()
+                        ? <div className="flex gap-2 mt-3"><Button size="sm" onClick={() => decide(m, true)}><Check size={14} strokeWidth={3} />{t('common.apply')}</Button><Button size="sm" variant="ghost" onClick={() => decide(m, false)}><X size={14} />{t('common.cancel')}</Button></div>
+                        : <p className="text-[12px] text-amber-200 mt-3">{t('coach.premium', { n: FREE_WEEKLY_AI_ADJUSTMENTS })}</p>)}
+                      {m.status === 'applied' && <div className="text-[12px] text-lime mt-2">✓ {t('common.done')}</div>}
+                    </div>
+                  )}
+                </div>}
+          </motion.div>
+        ))}
+        {busy && <div className="flex gap-1.5 ml-9 py-2">{[0, 1, 2].map(i => <span key={i} className="size-2 rounded-full bg-white/40 animate-bounce" style={{ animationDelay: `${i * 120}ms` }} />)}</div>}
+        <div ref={end} style={{ scrollMarginBottom: 230 }} />
+      </div>
+
+      <div className="sticky bottom-[84px] pt-4 bg-gradient-to-t from-ink via-ink to-transparent">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-3 -mx-5 px-5">
+          {suggestions.map(k => <button key={k} onClick={() => send(t(k))} className="shrink-0 h-9 px-3.5 rounded-full border border-line bg-graphite/70 text-[12.5px] text-white/80">{t(k)}</button>)}
+        </div>
+        <form onSubmit={e => { e.preventDefault(); send(input); }} className="flex gap-2">
+          <input value={input} onChange={e => setInput(e.target.value)} maxLength={600} placeholder={t('coach.placeholder')} className="flex-1 h-12 px-4 rounded-full bg-graphite border border-line outline-none focus:border-lime/60 text-[15px]" />
+          <button type="submit" disabled={!input.trim() || busy} aria-label="Send" className="size-12 rounded-full bg-lime text-ink grid place-items-center disabled:opacity-40"><Send size={18} /></button>
+        </form>
+        <p className="text-[10.5px] text-mute text-center mt-2">{t('coach.disclaimer')}</p>
+      </div>
+    </div>
+  );
+}

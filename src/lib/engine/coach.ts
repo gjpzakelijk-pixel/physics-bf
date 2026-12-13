@@ -1,0 +1,98 @@
+// Rule-based coach used in local mode and as a safe fallback when no AI key is configured.
+// Output is structured (i18n Notes + optional Proposal) so the UI can render and confirm actions.
+import type { CoachAction, Proposal } from './adapt';
+import { EXERCISES, getExercise } from './exercises';
+import { computePRs, sessionVolume } from './progression';
+import { findAlternatives } from './replace';
+import { isRedFlag, mentionsPain } from './safety';
+import type { Muscle, Note, Profile, Program, Session, Weekday, WorkoutDay } from './types';
+
+export interface CoachContext { profile: Profile; program: Program; sessions: Session[]; today: WorkoutDay | null; currentWeek: number; todayWeekday: Weekday }
+export interface CoachReply { notes: Note[]; proposal?: Proposal; simulated: boolean }
+
+const MUSCLE_WORDS: [RegExp, Muscle][] = [
+  [/\b(chest|pecs?|borst)\b/i, 'chest'], [/\b(back|lats?|rug)\b/i, 'back'], [/\b(shoulders?|delts?|schouders?)\b/i, 'shoulders'],
+  [/\bbiceps\b/i, 'biceps'], [/\btriceps\b/i, 'triceps'], [/\b(forearms?|onderarmen?|grip)\b/i, 'forearms'],
+  [/\b(abs|core|buik(spieren)?)\b/i, 'abs'], [/\b(quads?|quadriceps|bovenbenen)\b/i, 'quads'], [/\bhamstrings?\b/i, 'hamstrings'],
+  [/\b(glutes?|billen|bilspieren)\b/i, 'glutes'], [/\b(calves|calf|kuiten?)\b/i, 'calves'],
+];
+
+function findExercise(text: string, ctx: CoachContext) {
+  const t = text.toLowerCase();
+  const pool = ctx.today ? ctx.today.exercises.map(e => getExercise(e.exerciseId)!).concat(EXERCISES) : EXERCISES;
+  return pool.find(e => t.includes(e.name.en.toLowerCase()) || t.includes(e.name.nl.toLowerCase()))
+    ?? pool.find(e => e.name.en.toLowerCase().split(/\s+/).filter(w => w.length > 4).some(w => t.includes(w)));
+}
+
+function nextUpcoming(ctx: CoachContext): WorkoutDay | null {
+  const done = new Set(ctx.sessions.filter(s => s.status === 'finished').map(s => s.dayId));
+  return ctx.program.days.find(d => !done.has(d.id) && (d.week > ctx.currentWeek || (d.week === ctx.currentWeek && d.weekday >= ctx.todayWeekday))) ?? null;
+}
+
+export function coachRespond(text: string, ctx: CoachContext): CoachReply {
+  const t = text.toLowerCase();
+  const sim = true;
+  if (isRedFlag(t)) return { notes: [{ key: 'coach.red_flag' }], simulated: sim };
+  if (mentionsPain(t)) return { notes: [{ key: 'coach.pain' }], simulated: sim };
+
+  // Time-limited session
+  const mins = t.match(/(\d{2,3})\s*(min|minutes|minuten|m\b)/);
+  const target = ctx.today ?? nextUpcoming(ctx);
+  if (mins && target) {
+    const m = Math.max(15, Math.min(120, parseInt(mins[1], 10)));
+    const isToday = !!ctx.today;
+    return { notes: [{ key: isToday ? 'coach.shorten' : 'coach.shorten_next', params: { min: m, day: target.weekday } }], proposal: { actions: [{ type: 'shorten', minutes: m, dayId: target.id }], reasons: [{ key: 'coach.shorten_why' }], summary: { key: isToday ? 'coach.shorten_summary' : 'coach.shorten_next_summary', params: { min: m, day: target.weekday } } }, simulated: sim };
+  }
+  // Missed workout
+  if (/(missed|skipped|gemist|overgeslagen|niet getraind)/.test(t)) {
+    const done = new Set(ctx.sessions.filter(s => s.status === 'finished').map(s => s.dayId));
+    const missed = ctx.program.days.filter(d => d.week === ctx.currentWeek && d.weekday < ctx.todayWeekday && !done.has(d.id)).pop();
+    if (!missed) return { notes: [{ key: 'coach.no_missed' }], simulated: sim };
+    const busy = new Set(ctx.program.days.filter(d => d.week === ctx.currentWeek).map(d => d.weekday));
+    const free = ([0, 1, 2, 3, 4, 5, 6] as Weekday[]).find(d => d >= ctx.todayWeekday && !busy.has(d) && !ctx.profile.restDays.includes(d))
+      ?? ([0, 1, 2, 3, 4, 5, 6] as Weekday[]).find(d => d >= ctx.todayWeekday && !busy.has(d));
+    if (free === undefined) return { notes: [{ key: 'coach.missed_skip' }], simulated: sim };
+    return { notes: [{ key: 'coach.missed', params: { day: free } }], proposal: { actions: [{ type: 'reschedule', missedDayId: missed.id, toWeekday: free }], reasons: [{ key: 'coach.missed_why' }], summary: { key: 'coach.missed_summary', params: { day: free } } }, simulated: sim };
+  }
+  // Replace exercise
+  if (/(replace|swap|substitute|vervang|wissel|ander(e)? oefening)/.test(t)) {
+    const ex = findExercise(t, ctx);
+    if (!ex) return { notes: [{ key: 'coach.which_exercise' }], simulated: sim };
+    const alts = findAlternatives(ex.id, ctx.profile, 'variation');
+    if (!alts.length) return { notes: [{ key: 'coach.no_alts', params: { ex: ex.id } }], simulated: sim };
+    const a = alts[0].exercise;
+    return { notes: [{ key: 'coach.replace', params: { from: ex.id, to: a.id, others: alts.slice(1).map(x => x.exercise.id).join(',') } }],
+      proposal: { actions: [{ type: 'replace', exerciseId: ex.id, withId: a.id }], reasons: [{ key: 'coach.replace_why' }], summary: { key: 'coach.replace_summary', params: { from: ex.id, to: a.id } } }, simulated: sim };
+  }
+  // Why this exercise
+  if (/(why|waarom)/.test(t)) {
+    const ex = findExercise(t, ctx);
+    if (ex) return { notes: [{ key: 'coach.why_ex', params: { ex: ex.id, muscles: ex.primary.join(','), goal: ctx.profile.primaryGoal, pattern: ex.pattern } }], simulated: sim };
+    return { notes: ctx.program.rationale, simulated: sim };
+  }
+  // Easier / harder
+  if (/(easier|lighter|too hard|makkelijker|lichter|te zwaar|rustiger)/.test(t)) {
+    return { notes: [{ key: 'coach.easier' }], proposal: { actions: [{ type: 'easier', dayId: target?.id }], reasons: [{ key: 'coach.easier_why' }], summary: { key: 'coach.easier_summary' } }, simulated: sim };
+  }
+  if (/(harder|heavier|too easy|zwaarder|te makkelijk|uitdagender)/.test(t)) {
+    const fb = ctx.sessions.filter(s => s.feedback).slice(-3).map(s => s.feedback!);
+    const ok = fb.length >= 2 && fb.every(f => f.recovery >= 4 && !f.discomfort && f.difficulty <= 3);
+    if (!ok) return { notes: [{ key: 'coach.harder_wait' }], simulated: sim };
+    return { notes: [{ key: 'coach.harder' }], proposal: { actions: [{ type: 'harder' }], reasons: [{ key: 'coach.harder_why' }], summary: { key: 'coach.harder_summary' } }, simulated: sim };
+  }
+  // Focus on muscle
+  const mm = MUSCLE_WORDS.find(([re]) => re.test(t));
+  if (mm && /(focus|more|extra|prioriti|meer|nadruk|focussen|aandacht)/.test(t)) {
+    const action: CoachAction = { type: 'focus', muscle: mm[1] };
+    return { notes: [{ key: 'coach.focus', params: { muscle: mm[1] } }], proposal: { actions: [action], reasons: [{ key: 'coach.focus_why', params: { muscle: mm[1] } }], summary: { key: 'coach.focus_summary', params: { muscle: mm[1] } } }, simulated: sim };
+  }
+  // Progress
+  if (/(progress|how am i|doing|vooruitgang|voortgang|hoe gaat|resultaten)/.test(t)) {
+    const fin = ctx.sessions.filter(s => s.status === 'finished');
+    const prs = computePRs(fin);
+    const vol = Math.round(fin.reduce((a, s) => a + sessionVolume(s), 0));
+    const planned = ctx.program.days.filter(d => d.week < ctx.currentWeek || (d.week === ctx.currentWeek && d.weekday <= ctx.todayWeekday)).length;
+    return { notes: [{ key: 'coach.progress', params: { n: fin.length, planned, prs: prs.length, vol, w: ctx.profile.weightKg, tw: ctx.profile.targetWeightKg } }], simulated: sim };
+  }
+  return { notes: [{ key: 'coach.help' }], simulated: sim };
+}

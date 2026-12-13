@@ -1,0 +1,209 @@
+// Supabase-backed persistence. All queries run with the signed-in user's JWT, so RLS guarantees
+// users can only ever read or write their own rows. No service keys are used in the browser.
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { computePRs } from '../engine/progression';
+import type { Goal, Muscle, Program, Profile, Restriction, Session, Weekday } from '../engine/types';
+import type { AppState, Photo, Recommendation, Repository } from './types';
+import { emptyState } from './types';
+
+type Row = Record<string, any>;
+const metaKey = (uid: string) => `formai:meta:${uid}`;
+
+export class SupabaseRepository implements Repository {
+  readonly kind = 'supabase' as const;
+  private dayUuid = new Map<string, string>(); // engine day id -> db uuid
+  constructor(private sb: SupabaseClient, private uid: string) {}
+
+  private async must<T>(p: PromiseLike<{ data: T; error: any }>): Promise<T> {
+    const { data, error } = await p;
+    if (error) throw new Error(error.message);
+    return data;
+  }
+
+  async load(): Promise<AppState | null> {
+    const sb = this.sb;
+    const prof = await this.must(sb.from('user_profiles').select('*').eq('user_id', this.uid).maybeSingle());
+    if (!prof) return null;
+    const [user, goals, prefs, restr, progs, sessions, meas, recs] = await Promise.all([
+      this.must(sb.from('users').select('plan, locale').eq('id', this.uid).single()),
+      this.must(sb.from('fitness_goals').select('goal, is_primary')),
+      this.must(sb.from('exercise_preferences').select('exercise_id, preference')),
+      this.must(sb.from('physical_restrictions').select('restriction, excluded_exercise_id, note')),
+      this.must(sb.from('workout_programs').select('*, workout_days(*, workout_exercises(*))').eq('is_active', true).limit(1)),
+      this.must(sb.from('workout_sessions').select('*, workout_days(client_id), completed_sets(*), user_feedback(*)').order('started_at', { ascending: true })),
+      this.must(sb.from('progress_measurements').select('*').order('measured_at')),
+      this.must(sb.from('ai_recommendations').select('*').order('created_at', { ascending: false }).limit(100)),
+    ]);
+    const p = prof as Row;
+    const profile: Profile = {
+      name: p.name, age: p.age, heightCm: +p.height_cm, weightKg: +p.weight_kg, targetWeightKg: +p.target_weight_kg,
+      experience: p.experience, activity: p.activity, daysPerWeek: p.days_per_week, preferredDays: p.preferred_days as Weekday[],
+      restDays: p.rest_days as Weekday[], minutesPerWorkout: p.minutes_per_workout, location: p.location, equipment: p.equipment,
+      priorityMuscles: p.priority_muscles as Muscle[],
+      goals: (goals as Row[]).map(g => g.goal as Goal),
+      primaryGoal: ((goals as Row[]).find(g => g.is_primary)?.goal ?? (goals as Row[])[0]?.goal ?? 'maintain') as Goal,
+      preferences: Object.fromEntries((prefs as Row[]).map(r => [r.exercise_id, r.preference])),
+      restrictions: (restr as Row[]).filter(r => r.restriction).map(r => r.restriction as Restriction),
+      excludedExercises: (restr as Row[]).filter(r => r.excluded_exercise_id).map(r => r.excluded_exercise_id),
+      restrictionNotes: (restr as Row[]).find(r => r.note)?.note ?? '',
+      sports: p.sports ?? [],
+      locale: (user as Row).locale, units: 'metric',
+    };
+    const prog = (progs as Row[])[0];
+    let program: Program | null = null;
+    if (prog) {
+      program = {
+        id: prog.id, createdAt: prog.created_at, split: prog.split, style: prog.style, weeks: prog.weeks, seed: Number(prog.seed),
+        version: prog.version, rationale: prog.rationale, adjustments: prog.adjustments ?? [],
+        days: (prog.workout_days as Row[]).sort((a, b) => a.week - b.week || a.weekday - b.weekday).map(d => {
+          this.dayUuid.set(d.client_id, d.id);
+          return {
+            id: d.client_id, week: d.week, weekday: d.weekday, title: d.title, focus: d.focus, warmup: d.warmup, cooldown: d.cooldown,
+            estMinutes: d.est_minutes, deload: d.deload || undefined,
+            exercises: (d.workout_exercises as Row[]).sort((a, b) => a.position - b.position).map(e => ({
+              exerciseId: e.exercise_id, sets: e.sets, repsMin: e.reps_min, repsMax: e.reps_max, restSec: e.rest_sec, rpe: +e.rpe,
+              timed: e.timed || undefined, priority: e.priority || undefined, note: e.note ?? undefined,
+            })),
+          };
+        }),
+      };
+    }
+    const meta = JSON.parse(localStorage.getItem(metaKey(this.uid)) ?? '{}');
+    const photos: Photo[] = [];
+    for (const m of (meas as Row[]).filter(m => m.photo_path)) {
+      const { data } = await sb.storage.from('progress-photos').createSignedUrl(m.photo_path, 3600);
+      if (data) photos.push({ id: m.id, at: m.measured_at, url: data.signedUrl, path: m.photo_path });
+    }
+    return {
+      ...emptyState(), ...meta,
+      profile, program, plan: (user as Row).plan,
+      sessions: (sessions as Row[]).map(s => ({
+        id: s.id, dayId: s.workout_days?.client_id ?? '', startedAt: s.started_at, finishedAt: s.finished_at ?? undefined,
+        pausedMs: Number(s.paused_ms), status: s.status, exercises: s.exercises, skipped: s.skipped,
+        sets: (s.completed_sets as Row[]).map(x => ({ exerciseId: x.exercise_id, setIndex: x.set_index, reps: x.reps, kg: +x.weight_kg, completed: x.completed, at: x.logged_at })),
+        feedback: s.user_feedback?.[0] ? { difficulty: s.user_feedback[0].difficulty, energy: s.user_feedback[0].energy, completedAll: s.user_feedback[0].completed_all,
+          discomfort: s.user_feedback[0].discomfort, discomfortNote: s.user_feedback[0].discomfort_note ?? undefined, recovery: s.user_feedback[0].recovery } : undefined,
+      })),
+      measurements: (meas as Row[]).filter(m => m.weight_kg != null).map(m => ({ at: m.measured_at, weightKg: +m.weight_kg })),
+      photos,
+      recommendations: (recs as Row[]).map(r => ({ id: r.id, at: r.created_at, source: r.source, prompt: r.prompt, actions: r.actions, reasons: r.reasons, status: r.status })),
+    };
+  }
+
+  async saveProfile(p: Profile | null) {
+    if (!p) return;
+    const sb = this.sb, uid = this.uid;
+    await this.must(sb.from('user_profiles').upsert({
+      user_id: uid, name: p.name, age: p.age, height_cm: p.heightCm, weight_kg: p.weightKg, target_weight_kg: p.targetWeightKg,
+      experience: p.experience, activity: p.activity, days_per_week: p.daysPerWeek, preferred_days: p.preferredDays, rest_days: p.restDays,
+      minutes_per_workout: p.minutesPerWorkout, location: p.location, equipment: p.equipment, priority_muscles: p.priorityMuscles, sports: p.sports ?? [], updated_at: new Date().toISOString(),
+    }));
+    await this.must(sb.from('users').update({ locale: p.locale }).eq('id', uid));
+    await this.must(sb.from('fitness_goals').delete().eq('user_id', uid));
+    await this.must(sb.from('fitness_goals').insert(p.goals.map(g => ({ user_id: uid, goal: g, is_primary: g === p.primaryGoal }))));
+    await this.must(sb.from('exercise_preferences').delete().eq('user_id', uid));
+    const prefRows = Object.entries(p.preferences).filter(([, v]) => v !== 'neutral').map(([exercise_id, preference]) => ({ user_id: uid, exercise_id, preference }));
+    if (prefRows.length) await this.must(sb.from('exercise_preferences').insert(prefRows));
+    await this.must(sb.from('physical_restrictions').delete().eq('user_id', uid));
+    const rRows: Row[] = [
+      ...p.restrictions.map(r => ({ user_id: uid, restriction: r })),
+      ...p.excludedExercises.map(id => ({ user_id: uid, excluded_exercise_id: id })),
+    ];
+    if (p.restrictionNotes) (rRows[0] ? (rRows[0].note = p.restrictionNotes) : rRows.push({ user_id: uid, restriction: 'note', note: p.restrictionNotes }));
+    if (rRows.length) await this.must(sb.from('physical_restrictions').insert(rRows));
+  }
+
+  async saveProgram(prog: Program) {
+    const sb = this.sb, uid = this.uid;
+    await this.must(sb.from('workout_programs').update({ is_active: false }).eq('user_id', uid).eq('is_active', true));
+    const row = await this.must(sb.from('workout_programs').insert({
+      user_id: uid, split: prog.split, style: prog.style, weeks: prog.weeks, seed: prog.seed, version: prog.version,
+      rationale: prog.rationale, adjustments: prog.adjustments, is_active: true,
+    }).select('id').single()) as Row;
+    const days = await this.must(sb.from('workout_days').insert(prog.days.map(d => ({
+      program_id: row.id, user_id: uid, client_id: d.id, week: d.week, weekday: d.weekday, title: d.title, focus: d.focus,
+      warmup: d.warmup, cooldown: d.cooldown, est_minutes: d.estMinutes, deload: !!d.deload,
+    }))).select('id, client_id')) as Row[];
+    this.dayUuid = new Map(days.map(d => [d.client_id, d.id]));
+    const exRows = prog.days.flatMap(d => d.exercises.map((e, i) => ({
+      day_id: this.dayUuid.get(d.id), user_id: uid, position: i, exercise_id: e.exerciseId, sets: e.sets, reps_min: e.repsMin, reps_max: e.repsMax,
+      rest_sec: e.restSec, rpe: e.rpe, timed: !!e.timed, priority: !!e.priority, note: e.note ?? null,
+    })));
+    if (exRows.length) await this.must(sb.from('workout_exercises').insert(exRows));
+  }
+
+  async saveSession(s: Session) {
+    const sb = this.sb, uid = this.uid;
+    await this.must(sb.from('workout_sessions').upsert({
+      id: s.id, user_id: uid, day_id: this.dayUuid.get(s.dayId) ?? null, status: s.status, started_at: s.startedAt,
+      finished_at: s.finishedAt ?? null, paused_ms: s.pausedMs, exercises: s.exercises, skipped: s.skipped,
+    }));
+    if (s.sets.length) await this.must(sb.from('completed_sets').upsert(s.sets.map(x => ({
+      session_id: s.id, user_id: uid, exercise_id: x.exerciseId, set_index: x.setIndex, reps: x.reps, weight_kg: x.kg, completed: x.completed, logged_at: x.at,
+    })), { onConflict: 'session_id,exercise_id,set_index' }));
+    if (s.feedback) {
+      const f = s.feedback;
+      await this.must(sb.from('user_feedback').upsert({ user_id: uid, session_id: s.id, difficulty: f.difficulty, energy: f.energy, completed_all: f.completedAll,
+        discomfort: f.discomfort, discomfort_note: f.discomfortNote ?? null, recovery: f.recovery }, { onConflict: 'session_id' }));
+    }
+    if (s.status === 'finished') {
+      const prs = computePRs([s]);
+      for (const pr of prs) {
+        const { data } = await sb.from('personal_records').select('e1rm').eq('exercise_id', pr.exerciseId).maybeSingle();
+        if (!data || +data.e1rm < pr.e1rm) await sb.from('personal_records').upsert({ user_id: uid, exercise_id: pr.exerciseId, weight_kg: pr.kg, reps: pr.reps, e1rm: pr.e1rm, achieved_at: pr.at }, { onConflict: 'user_id,exercise_id' });
+      }
+    }
+  }
+
+  async deleteSessions(ids: string[]) { if (ids.length) await this.must(this.sb.from('workout_sessions').delete().in('id', ids)); }
+
+  async saveMeasurement(m: { at: string; weightKg: number }) {
+    await this.must(this.sb.from('progress_measurements').insert({ user_id: this.uid, measured_at: m.at, weight_kg: m.weightKg }));
+  }
+
+  async savePhoto(dataUrl: string): Promise<Photo> {
+    const blob = await (await fetch(dataUrl)).blob();
+    const id = crypto.randomUUID();
+    const path = `${this.uid}/${id}.jpg`;
+    const { error } = await this.sb.storage.from('progress-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+    if (error) throw new Error(error.message);
+    const at = new Date().toISOString();
+    await this.must(this.sb.from('progress_measurements').insert({ id, user_id: this.uid, measured_at: at, photo_path: path }));
+    const { data } = await this.sb.storage.from('progress-photos').createSignedUrl(path, 3600);
+    return { id, at, url: data?.signedUrl ?? '', path };
+  }
+
+  async saveRecommendation(r: Recommendation) {
+    await this.must(this.sb.from('ai_recommendations').upsert({
+      id: r.id, user_id: this.uid, source: r.source, prompt: r.prompt ?? null, actions: r.actions, reasons: r.reasons, status: r.status,
+      decided_at: r.status === 'proposed' ? null : new Date().toISOString(),
+    }));
+  }
+
+  async saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>) {
+    const { plan: _plan, ...rest } = meta; // plan is server-controlled (Stripe webhook) — never written from the client
+    localStorage.setItem(metaKey(this.uid), JSON.stringify(rest));
+  }
+
+  async replaceAll(s: AppState) {
+    // Adds the imported data to the account (nothing existing is deleted).
+    await this.saveProfile(s.profile);
+    if (s.program) await this.saveProgram(s.program);
+    for (const x of s.sessions) await this.saveSession({ ...x, id: /^[0-9a-f-]{36}$/.test(x.id) ? x.id : crypto.randomUUID() });
+    for (const m of s.measurements) await this.saveMeasurement(m);
+    for (const ph of s.photos) if (ph.url.startsWith('data:')) await this.savePhoto(ph.url);
+    await this.saveMeta(s);
+  }
+
+  async exportAll() {
+    const res = await fetch('/api/account/export');
+    if (!res.ok) throw new Error('Export failed');
+    return res.blob();
+  }
+
+  async deleteAll() {
+    const res = await fetch('/api/account/delete', { method: 'POST' });
+    if (!res.ok) throw new Error('Delete failed');
+    localStorage.removeItem(metaKey(this.uid));
+  }
+}
