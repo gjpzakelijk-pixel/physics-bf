@@ -40,6 +40,7 @@ export const Ban = mk('Ban', c(12, 12, 9) + p('M5.6 5.6l12.8 12.8'));
 export const Info = mk('Info', c(12, 12, 9) + p('M12 16v-4M12 8h.01'));
 export const AlertTriangle = mk('AlertTriangle', p('M12 3L2 20h20zM12 9v5M12 17h.01'));
 export const Send = mk('Send', p('M22 2L11 13M22 2l-7 20-4-9-9-4z'));
+export const Mic = mk('Mic', '<rect x="9" y="2" width="6" height="12" rx="3"/>' + p('M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8'));
 export const Camera = mk('Camera', p('M3 7h4l2-3h6l2 3h4v13H3z') + c(12, 13, 4));
 export const Download = mk('Download', p('M12 3v12M7 10l5 5 5-5M5 21h14'));
 export const Trash2 = mk('Trash2', p('M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6'));

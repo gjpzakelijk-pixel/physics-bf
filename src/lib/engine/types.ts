@@ -10,7 +10,8 @@ export type Location = 'commercial_gym' | 'home_gym' | 'home_none' | 'outdoor';
 
 export type Equipment =
   | 'dumbbells' | 'barbell' | 'cables' | 'bands' | 'kettlebells'
-  | 'machines' | 'pullup_bar' | 'bodyweight' | 'bench';
+  | 'machines' | 'pullup_bar' | 'bodyweight' | 'bench'
+  | 'medball' | 'plyo_box' | 'agility_ladder' | 'heavy_bag';
 
 export type Muscle =
   | 'chest' | 'back' | 'shoulders' | 'biceps' | 'triceps' | 'forearms'
@@ -19,7 +20,8 @@ export type Muscle =
 export type Pattern =
   | 'horizontal_push' | 'vertical_push' | 'horizontal_pull' | 'vertical_pull'
   | 'squat' | 'hinge' | 'lunge' | 'isolation_arm' | 'isolation_shoulder'
-  | 'isolation_leg' | 'core' | 'calf' | 'carry' | 'conditioning';
+  | 'isolation_leg' | 'core' | 'calf' | 'carry' | 'conditioning'
+  | 'power' | 'skill' | 'agility';   // explosive work, sport technique (boxing), footwork & coordination
 
 /** Joints / movements a user can flag as restricted. Hard constraints. */
 export type Restriction =
@@ -33,6 +35,9 @@ export type SportId =
 export type SportIntensity = 'light' | 'moderate' | 'hard';
 /** A sport the user practises outside the gym. Used to schedule and dose gym work around it. */
 export interface SportCommitment { sport: SportId; days: Weekday[]; intensity: SportIntensity; main?: boolean }
+
+/** Extra qualities a user can add to their program (via onboarding or the coach). */
+export type Emphasis = 'power' | 'boxing' | 'footwork';
 
 export type Preference = 'favorite' | 'enjoy' | 'neutral' | 'dislike' | 'never';
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6; // 0 = Monday
@@ -92,7 +97,8 @@ export interface Profile {
   restrictions: Restriction[];
   restrictionNotes: string;
   sports?: SportCommitment[];
-  cardio?: 'less' | 'normal' | 'more'; // how much conditioning work the user wants in the gym program      // other sports / main sport (optional, older profiles have none)
+  cardio?: 'less' | 'normal' | 'more';
+  emphasis?: Emphasis[];            // extra training qualities the user asked for // how much conditioning work the user wants in the gym program      // other sports / main sport (optional, older profiles have none)
   excludedExercises: string[];      // explicit "cannot perform"
   locale: 'en' | 'nl';
   units: 'metric';

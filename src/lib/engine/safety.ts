@@ -8,7 +8,7 @@ export function availableEquipment(p: Pick<Profile, 'equipment' | 'location'>): 
   const s = new Set<Equipment>(p.equipment);
   s.add('bodyweight');
   if (p.location === 'commercial_gym') {
-    (['dumbbells', 'barbell', 'cables', 'machines', 'pullup_bar', 'bench', 'kettlebells', 'bands'] as Equipment[]).forEach(e => s.add(e));
+    (['dumbbells', 'barbell', 'cables', 'machines', 'pullup_bar', 'bench', 'kettlebells', 'bands', 'medball', 'plyo_box'] as Equipment[]).forEach(e => s.add(e));
   }
   if (p.location === 'home_gym' && (s.has('dumbbells') || s.has('barbell'))) s.add('bench');
   return s;

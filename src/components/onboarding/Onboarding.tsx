@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { EXERCISES } from '@/lib/engine/exercises';
 import { findAlternatives } from '@/lib/engine/replace';
-import type { Equipment, Experience, Goal, Location, Muscle, Preference, Profile, Restriction, Weekday, ActivityLevel, SportCommitment, SportId } from '@/lib/engine/types';
+import type { Equipment, Experience, Goal, Location, Muscle, Preference, Profile, Restriction, Weekday, ActivityLevel, SportCommitment, SportId, Emphasis } from '@/lib/engine/types';
 import { SPORT_IDS } from '@/lib/engine/sports';
 import { useApp } from '@/lib/store/app-store';
 import { ProfileSchema } from '@/lib/validation';
@@ -14,7 +14,7 @@ import { SharkLogo } from '@/ui/SharkLogo';
 import { PREF_ICONS } from '../exercise/ExerciseDetail';
 
 const GOALS: Goal[] = ['fat_loss', 'muscle', 'recomp', 'strength', 'weight_gain', 'endurance', 'athletic', 'mobility', 'maintain'];
-const EQUIP: Equipment[] = ['dumbbells', 'barbell', 'cables', 'machines', 'kettlebells', 'bands', 'pullup_bar', 'bodyweight'];
+const EQUIP: Equipment[] = ['dumbbells', 'barbell', 'cables', 'machines', 'kettlebells', 'bands', 'pullup_bar', 'medball', 'plyo_box', 'agility_ladder', 'heavy_bag', 'bodyweight'];
 const MUSCLES: Muscle[] = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms', 'abs', 'quads', 'hamstrings', 'glutes', 'calves'];
 const RESTR: Restriction[] = ['no_overhead', 'no_spinal_loading', 'no_deep_knee_flexion', 'no_jumping', 'no_wrist_loading', 'no_hip_hinge_loaded', 'no_running', 'no_grip_heavy', 'no_lying_flat'];
 const DAYS: Weekday[] = [0, 1, 2, 3, 4, 5, 6];
@@ -117,6 +117,14 @@ export function Onboarding({ onDone, initial, onCancel }: { onDone: () => void; 
                 <div className="flex flex-wrap gap-2">{(['sedentary', 'light', 'moderate', 'very_active'] as ActivityLevel[]).map(a => <Chip key={a} active={p.activity === a} onClick={() => set('activity', a)}>{t(`act.${a}`)}</Chip>)}</div>
               </Field>
               <SportsPicker value={p.sports ?? []} onChange={v => set('sports', v)} />
+              <div>
+                <Eyebrow className="mb-1">{t('ob.emphasis')}</Eyebrow>
+                <p className="text-[12px] text-mute mb-3">{t('ob.emphasis_sub')}</p>
+                <div className="flex flex-wrap gap-2">{(['power', 'boxing', 'footwork'] as Emphasis[]).map(q => {
+                  const on = (p.emphasis ?? []).includes(q);
+                  return <Chip key={q} active={on} onClick={() => set('emphasis', on ? (p.emphasis ?? []).filter(x => x !== q) : [...(p.emphasis ?? []), q])}>{t(`emph.${q}`)}</Chip>;
+                })}</div>
+              </div>
             </div>
           </Step>}
 
@@ -142,7 +150,7 @@ export function Onboarding({ onDone, initial, onCancel }: { onDone: () => void; 
           {step === 4 && <Step title={t('ob.equipment.title')} sub={t('ob.equipment.sub')}>
             <div className="grid grid-cols-2 gap-2">
               {EQUIP.map(e => {
-                const all = p.location === 'commercial_gym';
+                const all = p.location === 'commercial_gym' && !['agility_ladder', 'heavy_bag'].includes(e);
                 const on = all || p.equipment.includes(e);
                 return <Option key={e} active={on} disabled={all} onClick={() => set('equipment', on ? p.equipment.filter(x => x !== e) : [...p.equipment, e])} title={t(`eq.${e}`)} />;
               })}

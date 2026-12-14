@@ -5,7 +5,7 @@ import { EXERCISES, getExercise } from './exercises';
 import { computePRs, sessionVolume } from './progression';
 import { findAlternatives } from './replace';
 import { isRedFlag, mentionsPain } from './safety';
-import type { Muscle, Note, Profile, Program, Session, Weekday, WorkoutDay } from './types';
+import type { Emphasis, Muscle, Note, Profile, Program, Session, Weekday, WorkoutDay } from './types';
 
 export interface CoachContext { profile: Profile; program: Program; sessions: Session[]; today: WorkoutDay | null; currentWeek: number; todayWeekday: Weekday }
 export interface CoachReply { notes: Note[]; proposal?: Proposal; simulated: boolean }
@@ -80,6 +80,18 @@ export function coachRespond(text: string, ctx: CoachContext): CoachReply {
     const a = alts[0].exercise;
     return { notes: [{ key: 'coach.replace', params: { from: ex.id, to: a.id, others: alts.slice(1).map(x => x.exercise.id).join(',') } }],
       proposal: { actions: [{ type: 'replace', exerciseId: ex.id, withId: a.id }], reasons: [{ key: 'coach.replace_why' }], summary: { key: 'coach.replace_summary', params: { from: ex.id, to: a.id } } }, simulated: sim };
+  }
+  // Training qualities: explosiveness, boxing technique, footwork & coordination
+  const lessQ = /(minder|less|geen|stop|weg|remove|niet meer|fewer)/.test(t);
+  const quality: Emphasis | null =
+    /(explosi|power|plyo|snelkracht|sprongkracht|springkracht|explosive)/.test(t) ? 'power'
+    : /(voetenwerk|footwork|ladder|co[öo]rdinatie|coordination|agility|wendbaar|behendig)/.test(t) ? 'footwork'
+    : /(boks|\bbox|boxing|stoten|\bstoot|punch|combinatie|bokszak|heavy bag)/.test(t) && /\b(oefening\w*|exercises?|techniek|technique|meer|more|wil|want|focus|train|extra)\b/.test(t) ? 'boxing'
+    : null;
+  if (quality) {
+    const on = !lessQ;
+    return { notes: [{ key: on ? `coach.emph_${quality}` : 'coach.emph_off', params: { q: quality } }],
+      proposal: { actions: [{ type: 'emphasis', quality, on }], reasons: [{ key: `coach.emph_${quality}_why` }], summary: { key: on ? 'coach.emph_on_summary' : 'coach.emph_off_summary', params: { q: quality } } }, simulated: sim };
   }
   // Cardio: more / less
   if (/(cardio|conditie|uithoudingsvermogen|endurance|hardlop|rennen|fietsen|running|cycling)/.test(t)) {

@@ -1,4 +1,5 @@
 // Run: npm test   (node --test with tsx)
+import { isEmphasis } from '../src/lib/engine/generator';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -193,4 +194,31 @@ test('coach: "more cardio" request becomes a cardio proposal that updates the pr
   assert.ok(less.program.days.every(d => d.exercises.every(e => getExercise(e.exerciseId)!.pattern !== 'conditioning')));
   assert.equal(coachRespond('wat betekent RPE?', ctx).notes[0].key, 'coach.k.rpe');
   assert.equal(coachRespond('how much protein should I eat', ctx).notes[0].key, 'coach.k.nutrition');
+});
+
+test('emphasis: power/boxing/footwork drills are added, ordered and respect restrictions', () => {
+  const boxer = P({ daysPerWeek: 3, emphasis: ['power', 'boxing', 'footwork'], equipment: [], location: 'commercial_gym',
+    sports: [{ sport: 'boxing', days: [0, 2, 4], intensity: 'hard', main: true }] });
+  const prog = assertSafe(boxer);
+  for (const d of prog.days.filter(x => x.week === 1)) {
+    const ids = d.exercises.map(e => e.exerciseId);
+    for (const q of ['power', 'boxing', 'footwork'] as const) assert.ok(ids.some(id => isEmphasis(id, q)), `${q} on ${d.title}: ${ids}`);
+    assert.ok(isEmphasis(ids[0], 'footwork'), 'footwork first'); assert.ok(isEmphasis(ids[1], 'power'), 'power second');
+  }
+  const noJump = assertSafe({ ...boxer, restrictions: ['no_jumping', 'no_wrist_loading'] });
+  for (const d of noJump.days) for (const e of d.exercises) assert.ok(!['box_jump', 'broad_jump', 'skater_hops', 'heavy_bag_rounds', 'plyo_push_up'].includes(e.exerciseId));
+});
+
+test('coach understands explosiveness, boxing and footwork requests (NL/EN) and applies them', () => {
+  const program = generateProgram(base, { now: 'x' });
+  const ctx = { profile: base, program, sessions: [], today: program.days[0], currentWeek: 1, todayWeekday: program.days[0].weekday };
+  const q = (s: string) => (coachRespond(s, ctx).proposal?.actions[0] as any);
+  assert.deepEqual(q('Ik wil meer explosiviteit trainen'), { type: 'emphasis', quality: 'power', on: true });
+  assert.deepEqual(q('ik wil meer box-gerelateerde oefeningen doen'), { type: 'emphasis', quality: 'boxing', on: true });
+  assert.deepEqual(q('meer voetenwerk, loopladder en coördinatie'), { type: 'emphasis', quality: 'footwork', on: true });
+  assert.deepEqual(q('geen loopladder meer'), { type: 'emphasis', quality: 'footwork', on: false });
+  const r = applyActions(program, base, [{ type: 'emphasis', quality: 'power', on: true }], [], 1, { key: 'x' });
+  assert.ok(r.profile.emphasis?.includes('power'));
+  assert.ok(r.program.days.every(d => getExercise(d.exercises[0].exerciseId)!.pattern === 'power'));
+  assert.ok(r.program.days.filter(d => !d.deload).every(d => d.estMinutes <= base.minutesPerWorkout + 8));
 });

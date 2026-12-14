@@ -22,7 +22,7 @@ export const ProfileSchema = z.object({
   restDays: z.array(weekday),
   minutesPerWorkout: z.number().int().min(15).max(150),
   location: z.enum(['commercial_gym', 'home_gym', 'home_none', 'outdoor']),
-  equipment: z.array(z.enum(['dumbbells', 'barbell', 'cables', 'bands', 'kettlebells', 'machines', 'pullup_bar', 'bodyweight', 'bench'])),
+  equipment: z.array(z.enum(['dumbbells', 'barbell', 'cables', 'bands', 'kettlebells', 'machines', 'pullup_bar', 'bodyweight', 'bench', 'medball', 'plyo_box', 'agility_ladder', 'heavy_bag'])),
   priorityMuscles: z.array(muscle).max(5),
   preferences: z.record(exId, z.enum(['favorite', 'enjoy', 'neutral', 'dislike', 'never'])),
   restrictions: z.array(z.enum(['no_overhead', 'no_spinal_loading', 'no_deep_knee_flexion', 'no_jumping', 'no_wrist_loading', 'no_hip_hinge_loaded', 'no_running', 'no_grip_heavy', 'no_lying_flat'])),
@@ -32,6 +32,7 @@ export const ProfileSchema = z.object({
     days: z.array(weekday).max(7), intensity: z.enum(['light', 'moderate', 'hard']), main: z.boolean().optional(),
   })).max(6).optional(),
   cardio: z.enum(['less', 'normal', 'more']).optional(),
+  emphasis: z.array(z.enum(['power', 'boxing', 'footwork'])).max(3).optional(),
   excludedExercises: z.array(exId),
   locale: z.enum(['en', 'nl']),
   units: z.literal('metric'),
@@ -47,4 +48,5 @@ export const CoachActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('reduce_volume') }),
   z.object({ type: z.literal('increase_reps') }),
   z.object({ type: z.literal('cardio'), level: z.enum(['more', 'less']) }),
+  z.object({ type: z.literal('emphasis'), quality: z.enum(['power', 'boxing', 'footwork']), on: z.boolean() }),
 ]);

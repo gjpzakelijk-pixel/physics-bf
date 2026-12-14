@@ -18,6 +18,8 @@ const BREATH: Record<string, L> = {
   iso: { en: 'Exhale on the effort, inhale on the way back.', nl: 'Adem uit bij de inspanning, adem in op de terugweg.' },
   core: { en: 'Breathe steadily; never hold your breath for the whole set.', nl: 'Adem rustig door; houd je adem nooit de hele set vast.' },
   cardio: { en: 'Keep a rhythmic breathing pattern that matches your pace.', nl: 'Houd een ritmische ademhaling aan die past bij je tempo.' },
+  power: { en: 'Breathe in and brace before each rep; exhale sharply on the explosive part.', nl: 'Adem in en span aan vóór elke herhaling; adem krachtig uit bij het explosieve deel.' },
+  skill: { en: 'Exhale sharply with every punch; breathe in through your nose when you reset.', nl: 'Adem kort en krachtig uit bij elke stoot; adem in door je neus als je terugkeert.' },
 };
 
 const breathFor = (p: Pattern): L =>
@@ -25,7 +27,7 @@ const breathFor = (p: Pattern): L =>
   : p === 'horizontal_pull' || p === 'vertical_pull' ? BREATH.pull
   : p === 'squat' || p === 'hinge' || p === 'lunge' ? BREATH.lower
   : p === 'core' || p === 'carry' ? BREATH.core
-  : p === 'conditioning' ? BREATH.cardio : BREATH.iso;
+  : p === 'conditioning' || p === 'agility' ? BREATH.cardio : p === 'power' ? BREATH.power : p === 'skill' ? BREATH.skill : BREATH.iso;
 
 const BW_LOC: Location[] = ['commercial_gym', 'home_gym', 'home_none', 'outdoor'];
 function locationsFor(eq: Equipment[]): Location[] {
@@ -296,6 +298,51 @@ const D: Def[] = [
   { id: 'shadow_boxing', name: { en: 'Shadow Boxing', nl: 'Schaduwboksen' }, pattern: 'conditioning', primary: ['shoulders', 'abs'], secondary: ['calves', 'back'], equipment: ['bodyweight'], difficulty: 1, compound: true, pose: 'punch',
     steps: { en: ['Stand in your fighting stance with your guard up.', 'Throw relaxed combinations while moving your feet.', 'Exhale on every punch and return to guard each time.'], nl: ['Sta in je gevechtshouding met je dekking omhoog.', 'Gooi ontspannen combinaties terwijl je je voeten beweegt.', 'Adem uit bij elke stoot en keer telkens terug naar je dekking.'] },
     mistakes: { en: ['Dropping the guard', 'Standing still'], nl: ['Dekking laten zakken', 'Stil blijven staan'] } },
+  // ───────── EXPLOSIVE POWER ─────────
+  { id: 'box_jump', name: { en: 'Box Jump', nl: 'Box jump' }, pattern: 'power', primary: ['quads', 'glutes'], secondary: ['calves'], equipment: ['plyo_box'], difficulty: 2, compound: true, contra: ['no_jumping'], pose: 'jump',
+    steps: { en: ['Stand an arm’s length from a sturdy box.', 'Swing your arms and jump explosively onto the box, landing softly with both feet.', 'Stand tall, then step down — don’t jump down.'], nl: ['Sta een armlengte van een stevige box.', 'Zwaai je armen en spring explosief op de box; land zacht met beide voeten.', 'Kom rechtop en stap naar beneden — spring niet naar beneden.'] },
+    mistakes: { en: ['Box too high', 'Landing with knees caving in'], nl: ['Box te hoog', 'Landen met naar binnen vallende knieën'] } },
+  { id: 'broad_jump', name: { en: 'Broad Jump', nl: 'Verspringen uit stand' }, pattern: 'power', primary: ['glutes', 'quads'], secondary: ['hamstrings', 'calves'], equipment: ['bodyweight'], difficulty: 2, compound: true, contra: ['no_jumping'], pose: 'jump',
+    steps: { en: ['Feet hip-width, swing arms back and load the hips.', 'Jump forward as far as you can.', 'Stick the landing softly, then walk back and reset.'], nl: ['Voeten op heupbreedte, zwaai je armen naar achter en laad je heupen.', 'Spring zo ver mogelijk naar voren.', 'Land zacht en stabiel, loop terug en reset.'] },
+    mistakes: { en: ['Stiff-legged landing', 'Rushing the reps'], nl: ['Landen met gestrekte benen', 'De herhalingen afraffelen'] } },
+  { id: 'med_ball_slam', name: { en: 'Medicine Ball Slam', nl: 'Medicine ball slam' }, pattern: 'power', primary: ['abs', 'back'], secondary: ['shoulders'], equipment: ['medball'], difficulty: 1, compound: true, contra: ['no_overhead'], pose: 'press_overhead',
+    steps: { en: ['Lift the ball overhead, rising onto your toes.', 'Slam it into the floor as hard as you can, hinging at the hips.', 'Catch or pick it up and repeat.'], nl: ['Til de bal boven je hoofd en kom op je tenen.', 'Smijt hem zo hard mogelijk op de grond, buigend vanuit je heupen.', 'Vang of pak hem op en herhaal.'] },
+    mistakes: { en: ['Using only the arms', 'Rounding the back when picking up'], nl: ['Alleen je armen gebruiken', 'Bolle rug bij het oppakken'] } },
+  { id: 'med_ball_rotational_throw', name: { en: 'Rotational Med Ball Throw', nl: 'Rotatieworp met medicine ball' }, pattern: 'power', primary: ['abs', 'glutes'], secondary: ['shoulders', 'back'], equipment: ['medball'], difficulty: 2, compound: true, pose: 'punch',
+    steps: { en: ['Stand side-on to a wall, ball at your back hip.', 'Drive from the back foot, rotate the hips and throw the ball into the wall.', 'Catch it and reset. Do both sides.'], nl: ['Sta zijwaarts naar een muur, bal bij je achterste heup.', 'Zet af met je achterste voet, draai je heupen en gooi de bal tegen de muur.', 'Vang hem en reset. Doe beide kanten.'] },
+    mistakes: { en: ['Throwing with the arms only', 'Not turning the back foot'], nl: ['Alleen met je armen gooien', 'Je achterste voet niet meedraaien'] } },
+  { id: 'med_ball_chest_pass', name: { en: 'Med Ball Chest Pass', nl: 'Borstpass met medicine ball' }, pattern: 'power', primary: ['chest', 'triceps'], secondary: ['shoulders', 'abs'], equipment: ['medball'], difficulty: 1, compound: true, pose: 'punch',
+    steps: { en: ['Hold the ball at your chest, staggered stance facing a wall.', 'Push it explosively into the wall.', 'Catch and repeat with maximum speed.'], nl: ['Houd de bal bij je borst, versprongen stand richting een muur.', 'Duw hem explosief tegen de muur.', 'Vang en herhaal met maximale snelheid.'] },
+    mistakes: { en: ['Slow, pushing reps', 'Elbows flaring'], nl: ['Langzame, duwende herhalingen', 'Ellebogen naar buiten'] } },
+  { id: 'plyo_push_up', name: { en: 'Explosive Push-up', nl: 'Explosieve push-up' }, pattern: 'power', primary: ['chest', 'triceps'], secondary: ['shoulders'], equipment: ['bodyweight'], difficulty: 3, compound: true, contra: ['no_wrist_loading'], pose: 'pushup',
+    steps: { en: ['Start in a strong push-up position.', 'Lower under control, then push so hard that your hands leave the floor.', 'Land softly with bent elbows.'], nl: ['Begin in een stevige push-uphouding.', 'Zak gecontroleerd en duw zo hard dat je handen loskomen.', 'Land zacht met gebogen ellebogen.'] },
+    mistakes: { en: ['Sagging hips', 'Landing on locked arms'], nl: ['Doorzakkende heupen', 'Landen op gestrekte armen'] } },
+  // ───────── BOXING TECHNIQUE ─────────
+  { id: 'heavy_bag_rounds', name: { en: 'Heavy Bag Rounds', nl: 'Bokszak-rondes' }, pattern: 'skill', primary: ['shoulders', 'abs'], secondary: ['back', 'triceps', 'calves'], equipment: ['heavy_bag'], difficulty: 2, compound: true, contra: ['no_wrist_loading'], pose: 'punch',
+    steps: { en: ['Wrap your hands and wear gloves.', 'Work combinations with good technique: jab, cross, hooks — move after every combination.', 'Keep your guard up and turn your hips into the power shots.'], nl: ['Tape je handen in en draag handschoenen.', 'Werk combinaties met goede techniek: jab, cross, hoeken — beweeg na elke combinatie.', 'Houd je dekking hoog en draai je heupen mee bij de krachtstoten.'] },
+    mistakes: { en: ['Dropping the guard after punching', 'Pushing instead of snapping punches'], nl: ['Dekking laten zakken na een stoot', 'Duwen in plaats van snel stoten'] } },
+  { id: 'band_punches', name: { en: 'Resisted Band Punches', nl: 'Stoten met weerstandsband' }, pattern: 'skill', primary: ['shoulders', 'chest'], secondary: ['abs', 'triceps'], equipment: ['bands'], difficulty: 1, contra: ['no_wrist_loading'], pose: 'punch',
+    steps: { en: ['Anchor a band behind you at shoulder height and hold the ends.', 'Throw fast straight punches against the band, rotating your hips.', 'Return to guard under control.'], nl: ['Bevestig een band achter je op schouderhoogte en houd de uiteinden vast.', 'Gooi snelle rechte stoten tegen de band in, met heupdraai.', 'Keer gecontroleerd terug naar je dekking.'] },
+    mistakes: { en: ['Leaning forward', 'Letting the band pull the arm back'], nl: ['Voorover leunen', 'Je arm terug laten trekken door de band'] } },
+  { id: 'slip_roll_drill', name: { en: 'Slip & Roll Drill', nl: 'Slip & roll-oefening' }, pattern: 'skill', primary: ['quads', 'abs'], secondary: ['glutes', 'calves'], equipment: ['bodyweight'], difficulty: 1, pose: 'punch',
+    steps: { en: ['Stand in your stance (optionally next to a rope or line at shoulder height).', 'Slip left and right by rotating the shoulders, then roll under by bending the knees.', 'Return to guard and add a counter punch after each defence.'], nl: ['Sta in je gevechtshouding (eventueel naast een touw of lijn op schouderhoogte).', 'Slip links en rechts door je schouders te draaien, en duik onder door door je knieën te zakken.', 'Keer terug naar je dekking en voeg na elke verdediging een counterstoot toe.'] },
+    mistakes: { en: ['Bending at the waist instead of the knees', 'Eyes off the opponent'], nl: ['Vanuit je middel buigen in plaats van je knieën', 'Je ogen van je tegenstander halen'] } },
+  // ───────── FOOTWORK & COORDINATION ─────────
+  { id: 'ladder_in_out', name: { en: 'Agility Ladder: In-In-Out-Out', nl: 'Loopladder: in-in-uit-uit' }, pattern: 'agility', primary: ['calves', 'quads'], secondary: ['glutes'], equipment: ['agility_ladder'], difficulty: 1, pose: 'carry',
+    steps: { en: ['Face the ladder sideways or forwards.', 'Step both feet into a square, then both feet out — quick, light steps on the balls of the feet.', 'Move through the whole ladder; focus on rhythm before speed.'], nl: ['Sta naar de ladder toe.', 'Stap met beide voeten in een vak en daarna weer uit — snelle, lichte passen op de bal van je voeten.', 'Ga door de hele ladder; eerst ritme, dan snelheid.'] },
+    mistakes: { en: ['Looking down the whole time', 'Heavy, flat-footed steps'], nl: ['De hele tijd naar beneden kijken', 'Zware passen met platte voeten'] } },
+  { id: 'ladder_lateral_shuffle', name: { en: 'Agility Ladder: Lateral Shuffle', nl: 'Loopladder: zijwaartse shuffle' }, pattern: 'agility', primary: ['calves', 'glutes'], secondary: ['quads'], equipment: ['agility_ladder'], difficulty: 1, pose: 'carry',
+    steps: { en: ['Stand beside the ladder.', 'Shuffle sideways with both feet touching each square.', 'Stay low and keep your hands up like your guard.'], nl: ['Sta naast de ladder.', 'Shuffle zijwaarts en raak met beide voeten elk vak.', 'Blijf laag en houd je handen omhoog als je dekking.'] },
+    mistakes: { en: ['Crossing the feet', 'Standing up tall'], nl: ['Je voeten kruisen', 'Rechtop gaan staan'] } },
+  { id: 'boxer_footwork', name: { en: 'Boxer Footwork Drill', nl: 'Bokser-voetenwerk' }, pattern: 'agility', primary: ['calves', 'quads'], secondary: ['glutes', 'abs'], equipment: ['bodyweight'], difficulty: 1, pose: 'carry',
+    steps: { en: ['From your stance, step-drag forward, back, left and right — never cross your feet.', 'Add pivots on the front foot to change angles.', 'Stay on the balls of your feet with your guard up the whole round.'], nl: ['Vanuit je gevechtshouding: stap-sleep naar voren, achter, links en rechts — kruis nooit je voeten.', 'Voeg pivots op je voorste voet toe om van hoek te veranderen.', 'Blijf de hele ronde op de bal van je voeten met je dekking omhoog.'] },
+    mistakes: { en: ['Feet too close together', 'Bouncing too high'], nl: ['Voeten te dicht bij elkaar', 'Te hoog stuiteren'] } },
+  { id: 'lateral_shuffle', name: { en: 'Lateral Shuffle & Sprint', nl: 'Zijwaartse shuffle met sprint' }, pattern: 'agility', primary: ['quads', 'glutes'], secondary: ['calves'], equipment: ['bodyweight'], difficulty: 1, contra: ['no_running'], pose: 'carry',
+    steps: { en: ['Mark two points about 4 m apart.', 'Shuffle sideways to one side, touch the floor, shuffle back.', 'Finish each rep with a short forward sprint.'], nl: ['Markeer twee punten op ongeveer 4 m afstand.', 'Shuffle zijwaarts naar één kant, raak de grond aan, shuffle terug.', 'Eindig elke herhaling met een korte sprint naar voren.'] },
+    mistakes: { en: ['Standing tall', 'Crossing the feet'], nl: ['Rechtop staan', 'Je voeten kruisen'] } },
+  { id: 'skater_hops', name: { en: 'Skater Hops', nl: 'Skater hops' }, pattern: 'agility', primary: ['glutes', 'quads'], secondary: ['calves', 'abs'], equipment: ['bodyweight'], difficulty: 2, contra: ['no_jumping'], pose: 'jump',
+    steps: { en: ['Hop sideways from one leg to the other, like a speed skater.', 'Land softly and hold balance for a moment.', 'Keep your chest up and knee over toes.'], nl: ['Spring zijwaarts van het ene been op het andere, als een schaatser.', 'Land zacht en houd even je balans vast.', 'Houd je borst omhoog en je knie boven je tenen.'] },
+    mistakes: { en: ['Knee caving on landing', 'Rushing without balance'], nl: ['Knie naar binnen bij landing', 'Afraffelen zonder balans'] } },
   { id: 'kb_carry_march', name: { en: 'Suitcase March', nl: 'Suitcase march' }, pattern: 'carry', primary: ['abs'], secondary: ['forearms', 'glutes'], equipment: ['kettlebells'], difficulty: 1, compound: true, pose: 'carry',
     steps: { en: ['Hold one kettlebell at your side.', 'March slowly, lifting knees to hip height without leaning.', 'Switch hands halfway.'], nl: ['Houd één kettlebell naast je.', 'Marcheer langzaam en til je knieën tot heuphoogte zonder te leunen.', 'Wissel halverwege van hand.'] },
     mistakes: { en: ['Leaning toward the weight', 'Rushing'], nl: ['Naar het gewicht leunen', 'Haasten'] } },

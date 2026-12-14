@@ -46,7 +46,7 @@ export class SupabaseRepository implements Repository {
       restrictions: (restr as Row[]).filter(r => r.restriction).map(r => r.restriction as Restriction),
       excludedExercises: (restr as Row[]).filter(r => r.excluded_exercise_id).map(r => r.excluded_exercise_id),
       restrictionNotes: (restr as Row[]).find(r => r.note)?.note ?? '',
-      sports: p.sports ?? [], cardio: p.cardio ?? 'normal',
+      sports: p.sports ?? [], cardio: p.cardio ?? 'normal', emphasis: p.emphasis ?? [],
       locale: ((user as Row | null)?.locale ?? 'nl') as Profile['locale'], units: 'metric',
     };
     const prog = (progs as Row[])[0];
@@ -98,7 +98,7 @@ export class SupabaseRepository implements Repository {
     await this.must(sb.from('user_profiles').upsert({
       user_id: uid, name: p.name, age: p.age, height_cm: p.heightCm, weight_kg: p.weightKg, target_weight_kg: p.targetWeightKg,
       experience: p.experience, activity: p.activity, days_per_week: p.daysPerWeek, preferred_days: p.preferredDays, rest_days: p.restDays,
-      minutes_per_workout: p.minutesPerWorkout, location: p.location, equipment: p.equipment, priority_muscles: p.priorityMuscles, sports: p.sports ?? [], cardio: p.cardio ?? 'normal', updated_at: new Date().toISOString(),
+      minutes_per_workout: p.minutesPerWorkout, location: p.location, equipment: p.equipment, priority_muscles: p.priorityMuscles, sports: p.sports ?? [], cardio: p.cardio ?? 'normal', emphasis: p.emphasis ?? [], updated_at: new Date().toISOString(),
     }));
     await this.must(sb.from('users').update({ locale: p.locale }).eq('id', uid));
     await this.must(sb.from('fitness_goals').delete().eq('user_id', uid));

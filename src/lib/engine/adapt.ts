@@ -1,9 +1,9 @@
 // Adaptive trainer: turns feedback and explicit requests into *proposed* program changes.
 // Every proposal is explainable (Note[]) and is applied only after the user confirms.
 import { getExercise } from './exercises';
-import { estimateMinutes, pickForSlot, dose, chooseStyle, timedDose, TIMED, fitToTime, isCardio, cardioPool } from './generator';
+import { estimateMinutes, pickForSlot, dose, chooseStyle, timedDose, TIMED, fitToTime, isCardio, cardioPool, emphasisPool, emphasisDose, isEmphasis, orderEmphasis } from './generator';
 import { allowedExercises, isAllowed, volumeCaps } from './safety';
-import type { Muscle, Note, Pattern, Prescription, Profile, Program, Session, Weekday, WorkoutDay } from './types';
+import type { Emphasis, Muscle, Note, Pattern, Prescription, Profile, Program, Session, Weekday, WorkoutDay } from './types';
 
 export type CoachAction =
   | { type: 'shorten'; minutes: number; dayId?: string }
@@ -14,7 +14,8 @@ export type CoachAction =
   | { type: 'replace'; dayId?: string; exerciseId: string; withId: string }
   | { type: 'reduce_volume' }
   | { type: 'increase_reps' }
-  | { type: 'cardio'; level: 'more' | 'less' };
+  | { type: 'cardio'; level: 'more' | 'less' }
+  | { type: 'emphasis'; quality: Emphasis; on: boolean };
 
 export interface Proposal { actions: CoachAction[]; reasons: Note[]; summary: Note }
 
@@ -161,6 +162,34 @@ export function applyActions(prog: Program, p: Profile, actions: CoachAction[], 
           d.estMinutes = estimateMinutes(d.exercises);
         });
         changes.push({ key: added || future.length ? 'chg.cardio_more' : 'chg.cardio_none', params: { n: added } });
+        break;
+      }
+      case 'emphasis': {
+        const set = new Set(profile.emphasis ?? []);
+        if (a.on) set.add(a.quality); else set.delete(a.quality);
+        profile.emphasis = [...set];
+        if (!a.on) {
+          future.forEach(d => { d.exercises = d.exercises.filter(e => !isEmphasis(e.exerciseId, a.quality)); d.estMinutes = estimateMinutes(d.exercises); });
+          changes.push({ key: 'chg.emph_off', params: { q: a.quality } });
+          break;
+        }
+        const pool = emphasisPool(allowedExercises(profile), a.quality);
+        const usedWeek = new Map<string, number>();
+        let added = 0;
+        future.forEach((d, i) => {
+          if (d.exercises.some(e => isEmphasis(e.exerciseId, a.quality))) return;
+          const used = new Set(d.exercises.map(e => e.exerciseId));
+          const ex = pickForSlot({ role: 'accessory', patterns: ['power', 'skill', 'agility', 'conditioning'] }, pool, profile, used, usedWeek, next.seed + i);
+          if (!ex) return;
+          usedWeek.set(ex.id, (usedWeek.get(ex.id) ?? 0) + 1);
+          const ds = emphasisDose(ex, profile);
+          d.exercises.push({ exerciseId: ex.id, sets: ds.sets, repsMin: ds.repsMin, repsMax: ds.repsMax, restSec: ds.restSec, rpe: ds.rpe, timed: TIMED.has(ex.id) || undefined, priority: true });
+          fitToTime(d.exercises, profile.minutesPerWorkout, e => isEmphasis(e.exerciseId) || (profile.cardio === 'more' && isCardio(e.exerciseId)));
+          orderEmphasis(d.exercises);
+          d.estMinutes = estimateMinutes(d.exercises);
+          added++;
+        });
+        changes.push({ key: added ? 'chg.emph_on' : 'chg.emph_none', params: { q: a.quality } });
         break;
       }
       case 'replace': {

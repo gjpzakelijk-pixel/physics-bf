@@ -76,13 +76,13 @@ HARD RULES:
 - Never increase intensity just because workouts were completed; require good recovery and no discomfort in feedback.
 - The user may practise other sports (other_sports, weekdays 0=Mon). Protect performance and recovery for their main sport; avoid hard leg/upper work right before hard sport sessions.
 - You may PROPOSE program changes only via these actions (the app validates them and the user must confirm):
-  shorten{minutes,dayId?} | easier{dayId?} | harder | focus{muscle} | reschedule{missedDayId,toWeekday 0=Mon} | replace{exerciseId,withId,dayId?} | reduce_volume | increase_reps | cardio{level: "more"|"less"}
+  shorten{minutes,dayId?} | easier{dayId?} | harder | focus{muscle} | reschedule{missedDayId,toWeekday 0=Mon} | replace{exerciseId,withId,dayId?} | reduce_volume | increase_reps | cardio{level: "more"|"less"} | emphasis{quality: "power"|"boxing"|"footwork", on: boolean}
 Return ONLY JSON: {"reply": string, "proposal": null | {"summary": string, "reason": string, "actions": [...]}}`;
   const user = JSON.stringify({
     message, today_weekday: ctx.todayWeekday, today_day_id: ctx.today?.id ?? null, current_week: ctx.currentWeek,
     profile: { name: p.name, age: p.age, experience: p.experience, goals: p.goals, primary: p.primaryGoal, days: p.daysPerWeek, minutes: p.minutesPerWorkout,
       location: p.location, priority: p.priorityMuscles, restrictions: p.restrictions, weight: p.weightKg, target: p.targetWeightKg,
-      other_sports: p.sports ?? [], cardio_preference: p.cardio ?? 'normal' },
+      other_sports: p.sports ?? [], cardio_preference: p.cardio ?? 'normal', emphasis: p.emphasis ?? [] },
     this_week: upcoming, recent_sessions: recent, ALLOWED_EXERCISES: allowed,
   });
 

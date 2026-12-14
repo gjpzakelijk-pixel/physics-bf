@@ -38,6 +38,7 @@ export function ProfileScreen({ onEdit, onSignOut, toast }: { onEdit: () => void
         </div>
         {(p.sports ?? []).length > 0 && <div className="mt-4"><Eyebrow className="mb-2">{t('ob.sports.pick')}</Eyebrow><div className="flex flex-wrap gap-1.5">{(p.sports ?? []).map(s => (
           <span key={s.sport} className={cx('text-[12px] px-2.5 py-1 rounded-full border', s.main ? 'border-lime/60 text-lime' : 'border-line text-white/75')}>{t(`sport.${s.sport}`)} · {s.days.map(d => t(`wds.${d}`)).join(' ')} · {t(`int.${s.intensity}`)}</span>))}</div></div>}
+        {(p.emphasis ?? []).length > 0 && <div className="mt-4"><Eyebrow className="mb-2">{t('ob.emphasis')}</Eyebrow><div className="flex flex-wrap gap-1.5">{(p.emphasis ?? []).map(q => <span key={q} className="text-[12px] px-2.5 py-1 rounded-full border border-lime/60 text-lime">{t(`emph.${q}`)}</span>)}</div></div>}
         {p.restrictions.length > 0 && <div className="mt-4"><Eyebrow className="mb-2">{t('pr.restrictions')}</Eyebrow><div className="flex flex-wrap gap-1.5">{p.restrictions.map(r => <span key={r} className="text-[12px] px-2.5 py-1 rounded-full border border-[#4a1b1b] text-[#ff9a9a]">{t(`r.${r}`)}</span>)}</div></div>}
         <Button variant="soft" className="w-full mt-5" onClick={onEdit}>{t('pr.edit')}</Button>
       </Card>

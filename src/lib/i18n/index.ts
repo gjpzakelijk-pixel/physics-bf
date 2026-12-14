@@ -28,6 +28,7 @@ export function makeT(locale: Locale): T {
       else if (k === 'day') val = raw(`wd.${v}`);
       else if (k === 'goal') val = raw(`goal.${v}`).toLowerCase();
       else if (k === 'pattern') val = raw(`pattern.${v}`);
+      else if (k === 'q') { val = raw(`emph.${v}`); if (!s.startsWith('{q}')) val = val.toLowerCase(); }
       else if (k === 'sport') { val = raw(`sport.${v}`); if (!s.startsWith('{sport}') && val !== 'MMA') val = val.toLowerCase(); }
       s = s.split(`{${k}}`).join(val);
     }

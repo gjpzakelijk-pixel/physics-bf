@@ -6,17 +6,40 @@ import { noteText } from '@/lib/i18n';
 import { FREE_WEEKLY_AI_ADJUSTMENTS } from '@/lib/plan';
 import { useApp, type CoachMode } from '@/lib/store/app-store';
 import { motion } from '@/ui/motion';
-import { Bot, Check, Send, Sparkles, X } from '@/ui/icons';
+import { Bot, Check, Mic, Send, Sparkles, X } from '@/ui/icons';
 import { Button, Eyebrow, H1, cx } from '@/ui/primitives';
 
 interface Msg { id: string; role: 'user' | 'coach'; text?: string; notes?: Note[]; proposal?: Proposal; mode?: CoachMode; status?: 'open' | 'applied' | 'rejected'; prompt?: string }
 
 export function Coach() {
-  const { t, state, askCoach, applyProposal, rejectProposal, canAdjust } = useApp();
+  const { t, locale, state, askCoach, applyProposal, rejectProposal, canAdjust } = useApp();
   const [msgs, setMsgs] = useState<Msg[]>([{ id: 'hello', role: 'coach', notes: [{ key: 'coach.hello', params: { name: state.profile?.name ?? '' } }] }]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  // ── Voice input (Web Speech API). Falls back to keyboard dictation where unsupported.
+  const [listening, setListening] = useState(false);
+  const [micMsg, setMicMsg] = useState('');
+  const recRef = useRef<any>(null);
+  const toggleMic = () => {
+    setMicMsg('');
+    if (listening) { recRef.current?.stop(); return; }
+    const SR = typeof window !== 'undefined' ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
+    if (!SR) { setMicMsg(t('coach.mic_unsupported')); return; }
+    const rec = new SR();
+    rec.lang = locale === 'nl' ? 'nl-NL' : 'en-GB';
+    rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    let finalText = '';
+    rec.onresult = (e: any) => {
+      const text = Array.from(e.results as ArrayLike<any>).map((r: any) => r[0].transcript).join('').trim();
+      setInput(text);
+      if (e.results[e.results.length - 1].isFinal) finalText = text;
+    };
+    rec.onerror = (e: any) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setMicMsg(t('coach.mic_denied')); };
+    rec.onend = () => { setListening(false); recRef.current = null; if (finalText) send(finalText); };
+    try { rec.start(); recRef.current = rec; setListening(true); } catch { setMicMsg(t('coach.mic_unsupported')); }
+  };
+  useEffect(() => () => recRef.current?.abort?.(), []);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [msgs.length, busy]);
 
   const send = async (text: string) => {
@@ -42,7 +65,7 @@ export function Coach() {
     }
   };
 
-  const suggestions = ['coach.s7', 'coach.s1', 'coach.s2', 'coach.s3', 'coach.s4', 'coach.s5', 'coach.s6', 'coach.s8'];
+  const suggestions = ['coach.s9', 'coach.s10', 'coach.s11', 'coach.s7', 'coach.s1', 'coach.s2', 'coach.s3', 'coach.s4', 'coach.s5', 'coach.s6', 'coach.s8'];
   const lastMode = [...msgs].reverse().find(m => m.mode)?.mode;
 
   return (
@@ -89,9 +112,12 @@ export function Coach() {
           {suggestions.map(k => <button key={k} onClick={() => send(t(k))} className="shrink-0 h-9 px-3.5 rounded-full border border-line bg-graphite/70 text-[12.5px] text-white/80">{t(k)}</button>)}
         </div>
         <form onSubmit={e => { e.preventDefault(); send(input); }} className="flex gap-2">
-          <input value={input} onChange={e => setInput(e.target.value)} maxLength={600} placeholder={t('coach.placeholder')} className="flex-1 h-12 px-4 rounded-full bg-graphite border border-line outline-none focus:border-lime/60 text-[15px]" />
+          <button type="button" onClick={toggleMic} aria-label={listening ? t('coach.mic_stop') : t('coach.mic')} aria-pressed={listening}
+            className={cx('size-12 shrink-0 rounded-full grid place-items-center border transition', listening ? 'bg-[#ff5a5a] border-[#ff5a5a] text-white animate-pulse' : 'bg-graphite border-line text-white/85')}><Mic size={19} /></button>
+          <input value={input} onChange={e => setInput(e.target.value)} maxLength={600} placeholder={listening ? t('coach.listening') : t('coach.placeholder')} className="flex-1 min-w-0 h-12 px-4 rounded-full bg-graphite border border-line outline-none focus:border-lime/60 text-[15px]" />
           <button type="submit" disabled={!input.trim() || busy} aria-label="Send" className="size-12 rounded-full bg-lime text-ink grid place-items-center disabled:opacity-40"><Send size={18} /></button>
         </form>
+        {micMsg && <p className="text-[12px] text-amber-200 text-center mt-2">{micMsg}</p>}
         <p className="text-[10.5px] text-mute text-center mt-2">{t('coach.disclaimer')}</p>
       </div>
     </div>

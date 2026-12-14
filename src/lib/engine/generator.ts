@@ -4,7 +4,7 @@ import { EXERCISES, getExercise } from './exercises';
 import { allowedExercises, volumeCaps } from './safety';
 import { SPORTS, mainSport, sportEmphasis, sportLoadByDay, sportsOf, weeklySportStress } from './sports';
 import type {
-  Exercise, Goal, Muscle, Note, Pattern, Prescription, Profile, Program, Split, Style, Weekday, WorkoutDay,
+  Emphasis, Exercise, Goal, Muscle, Note, Pattern, Prescription, Profile, Program, Split, Style, Weekday, WorkoutDay,
 } from './types';
 
 // ───────────────────────── helpers ─────────────────────────
@@ -181,7 +181,8 @@ export function dose(ex: Exercise, role: Slot['role'], style: Style, p: Profile)
 }
 
 export const TIMED = new Set(['plank', 'side_plank', 'farmer_carry', 'kb_carry_march', 'interval_run', 'mountain_climber',
-  'bike_intervals', 'rower_intervals', 'brisk_walk', 'jump_rope', 'shadow_boxing']);
+  'bike_intervals', 'rower_intervals', 'brisk_walk', 'jump_rope', 'shadow_boxing',
+  'heavy_bag_rounds', 'slip_roll_drill', 'band_punches', 'ladder_in_out', 'ladder_lateral_shuffle', 'boxer_footwork', 'lateral_shuffle', 'skater_hops']);
 /** Work given in seconds instead of reps (holds, carries and cardio). */
 export function timedDose(id: string, d: Dose): Dose {
   if (!TIMED.has(id)) return d;
@@ -192,10 +193,33 @@ export function timedDose(id: string, d: Dose): Dose {
     case 'jump_rope': return { ...d, sets: 4, repsMin: 60, repsMax: 90, restSec: 45 };
     case 'shadow_boxing': return { ...d, sets: 3, repsMin: 120, repsMax: 180, restSec: 60 };   // boxing-style rounds
     case 'mountain_climber': return { ...d, sets: 5, repsMin: 30, repsMax: 40, restSec: 30 };
+    case 'heavy_bag_rounds': case 'slip_roll_drill': return { ...d, sets: 3, repsMin: 120, repsMax: 180, restSec: 60, rpe: 7 };   // rounds
+    case 'band_punches': return { ...d, sets: 3, repsMin: 30, repsMax: 45, restSec: 45 };
+    case 'ladder_in_out': case 'ladder_lateral_shuffle': case 'boxer_footwork': case 'lateral_shuffle': case 'skater_hops':
+      return { ...d, sets: 4, repsMin: 20, repsMax: 30, restSec: 45, rpe: 7 };
     default: return { ...d, repsMin: 25, repsMax: 45, restSec: Math.min(d.restSec, 60) };
   }
 }
 export const isCardio = (id: string) => getExercise(id)?.pattern === 'conditioning';
+
+// ───────────────────────── emphasis (power / boxing / footwork) ─────────────────────────
+const EMPH_MATCH: Record<Emphasis, (e: Exercise) => boolean> = {
+  power: e => e.pattern === 'power',
+  boxing: e => e.pattern === 'skill' || e.id === 'shadow_boxing',
+  footwork: e => e.pattern === 'agility' || e.id === 'jump_rope',
+};
+export const emphasisPool = (pool: Exercise[], q: Emphasis) => pool.filter(EMPH_MATCH[q]);
+export const isEmphasis = (id: string, q?: Emphasis) => { const e = getExercise(id); if (!e) return false; return q ? EMPH_MATCH[q](e) : (Object.keys(EMPH_MATCH) as Emphasis[]).some(k => EMPH_MATCH[k](e)); };
+/** Explosive and footwork drills go first (fresh nervous system), boxing technique after the main lifts. */
+export function orderEmphasis(exs: Prescription[]) {
+  const first = exs.filter(e => isEmphasis(e.exerciseId, 'footwork')).concat(exs.filter(e => isEmphasis(e.exerciseId, 'power')));
+  const rest = exs.filter(e => !first.includes(e));
+  exs.splice(0, exs.length, ...first, ...rest);
+}
+export function emphasisDose(ex: Exercise, p: Profile): Dose {
+  if (ex.pattern === 'power') return { sets: p.experience === 'beginner' ? 3 : 4, repsMin: ex.equipment.includes('medball') ? 5 : 3, repsMax: ex.equipment.includes('medball') ? 8 : 5, restSec: 90, rpe: 7 };
+  return timedDose(ex.id, { sets: 3, repsMin: 30, repsMax: 45, restSec: 45, rpe: 7 });
+}
 /** Prefer real cardio blocks (timed: bike/rower/walk/rope/shadow boxing/intervals) over rep-based jumps. */
 export const cardioPool = (pool: Exercise[]) => { const c = pool.filter(e => e.pattern === 'conditioning' && TIMED.has(e.id)); return c.length ? c : pool; };
 
@@ -271,6 +295,14 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
       exs.push({ exerciseId: ex.id, sets: Math.min(caps.maxSetsPerExercise, d.sets + (priority && slot.role !== 'main' ? 1 : 0)),
         repsMin: d.repsMin, repsMax: d.repsMax, restSec: d.restSec, rpe: d.rpe, timed: TIMED.has(ex.id) || undefined, priority: priority || undefined });
     }
+    // Extra qualities the user asked for (power / boxing technique / footwork & coordination).
+    for (const q of p.emphasis ?? []) {
+      const ex = pickForSlot({ role: 'accessory', patterns: ['power', 'skill', 'agility', 'conditioning'] }, emphasisPool(pool, q), p, used, usedWeek, seed + i + 7);
+      if (!ex) continue;
+      used.add(ex.id); usedWeek.set(ex.id, (usedWeek.get(ex.id) ?? 0) + 1);
+      const d = emphasisDose(ex, p);
+      exs.push({ exerciseId: ex.id, sets: d.sets, repsMin: d.repsMin, repsMax: d.repsMax, restSec: d.restSec, rpe: d.rpe, timed: TIMED.has(ex.id) || undefined, priority: true });
+    }
     if (p.cardio === 'more') exs.forEach(e => { if (isCardio(e.exerciseId)) e.sets = Math.max(e.sets, TIMED.has(e.exerciseId) ? e.sets : 3); });
     // Very restricted profiles: fill with any remaining safe exercise rather than leaving a near-empty day.
     if (exs.length < 3) {
@@ -283,7 +315,8 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
         exs.push({ exerciseId: ex.id, sets: d.sets, repsMin: d.repsMin, repsMax: d.repsMax, restSec: d.restSec, rpe: d.rpe, timed: TIMED.has(ex.id) || undefined });
       }
     }
-    fitToTime(exs, p.minutesPerWorkout, p.cardio === 'more' ? (e => isCardio(e.exerciseId)) : undefined);
+    fitToTime(exs, p.minutesPerWorkout, e => isEmphasis(e.exerciseId) || (p.cardio === 'more' && isCardio(e.exerciseId)));
+    orderEmphasis(exs);
     return {
       weekday: weekdays[i], title: tpl.title, focus: tpl.focus,
       warmup: warmupFor(tpl.focus, style), exercises: exs, cooldown: cooldownFor(tpl.focus),
@@ -292,6 +325,7 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
   });
 
   if (limited) rationale.push({ key: 'why.limited' });
+  for (const q of p.emphasis ?? []) rationale.push({ key: `why.emph.${q}` });
   if (p.cardio === 'more') rationale.push({ key: 'why.cardio.more' });
   else if (p.cardio === 'less') rationale.push({ key: 'why.cardio.less' });
   else if (stress >= 1.5 && conditioningGoal) rationale.push({ key: 'why.sport.conditioning' });
