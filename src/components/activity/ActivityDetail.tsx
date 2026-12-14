@@ -124,9 +124,20 @@ export function ActivityDetail({ activity, isNew, onSaved, onDeleted }: { activi
       {tz && tz.some(Boolean) && <Card className="p-4"><Eyebrow className="mb-2">{t('act.zones')}{zones.estimatedMax ? ` (${t('act.zones_est')})` : ''}</Eyebrow><ZoneBars sec={tz} bounds={zones.bounds} t={t} />
         {hasHr && hrRecovery60(s) != null && <p className="text-[12.5px] text-white/75 mt-2">{t('act.hrr', { n: hrRecovery60(s)! })}</p>}</Card>}
 
+      {a.combat?.planned != null && <Card className="p-4"><Eyebrow className="mb-2">{t('tm.sum_title')}</Eyebrow>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {[[`${a.combat.completed ?? 0}/${a.combat.planned}`, t('tm.sum_rounds')], [fmtDur(a.durationSec), t('tm.sum_total')], [fmtDur(a.combat.workSec ?? 0), t('tm.sum_work')],
+            [fmtDur(a.combat.restTotalSec ?? 0), t('tm.sum_rest')], [a.combat.warmupSec ? fmtDur(a.combat.warmupSec) : '–', t('tm.ph.warmup')], [a.combat.cooldownSec ? fmtDur(a.combat.cooldownSec) : '–', t('tm.ph.cooldown')]].map(([v, l]) => (
+            <div key={l} className="rounded-2xl bg-graphite py-2"><div className="font-display text-xl font-bold tabular-nums">{v}</div><div className="text-[10px] text-mute uppercase">{l}</div></div>))}
+        </div>
+        {a.combat.endedEarly && <p className="text-[12px] text-amber-200 mt-2">{t('tm.sum_early')}</p>}
+        {a.combat.blocks && <p className="text-[12px] text-white/70 mt-2">{a.combat.blocks.map((b, i) => `${b.name || t('tm.block_name', { n: i + 1 })}: ${b.rounds}×${fmtDur(b.workSec)}/${fmtDur(b.restSec)}`).join(' · ')}</p>}
+      </Card>}
       {a.rounds && a.rounds.length > 0 && <Card className="p-4"><Eyebrow className="mb-2">{t('act.rounds')}</Eyebrow>
-        <table className="w-full text-[12.5px]"><thead className="text-mute"><tr><th className="text-left">#</th><th>⌀ bpm</th><th>max</th><th>{t('act.end')}</th><th>{t('act.recovery')}</th><th>RPE</th></tr></thead>
-          <tbody>{a.rounds.map(r => <tr key={r.n} className="text-center tabular-nums"><td className="text-left">{r.n}</td><td>{r.avgHr ?? '–'}</td><td>{r.maxHr ?? '–'}</td><td>{r.endHr ?? '–'}</td><td className="text-lime">{r.recovery != null ? `−${r.recovery}` : '–'}</td><td>{r.rpe ?? '–'}</td></tr>)}</tbody></table>
+        <div className="overflow-x-auto -mx-1"><table className="w-full text-[12px] min-w-[330px]"><thead className="text-mute"><tr><th className="text-left">#</th><th>⌀</th><th>max</th><th>{t('act.end')}</th><th>30 s</th><th>{t('tm.rest_end')}</th><th>{t('act.recovery')}</th><th>RPE</th></tr></thead>
+          <tbody>{a.rounds.map(r => <tr key={r.n} className="text-center tabular-nums"><td className="text-left">{r.n}{r.missingSec ? <span className="text-amber-200" title={t('tm.missing', { s: r.missingSec })}> ⚠</span> : null}</td><td>{r.avgHr ?? '–'}</td><td>{r.maxHr ?? '–'}</td><td>{r.endHr ?? '–'}</td><td>{r.hr30 ?? '–'}</td><td>{r.restEndHr ?? '–'}</td><td className="text-lime">{r.recovery != null ? `−${r.recovery}` : '–'}</td><td>{r.rpe ?? '–'}</td></tr>)}</tbody></table></div>
+        {a.rounds.some(r => r.missingSec) && <p className="text-[11px] text-amber-200 mt-2">⚠ {t('tm.missing_note')}</p>}
+        {a.rounds.every(r => r.avgHr == null) && <p className="text-[11px] text-mute mt-2">{t('tm.no_hr_rounds')}</p>}
         <p className="text-[10.5px] text-mute mt-2">{t('act.combat_note')}</p></Card>}
 
       {sp.length > 0 && <Card className="p-4"><Eyebrow className="mb-2">{t('act.splits')}</Eyebrow>
@@ -139,7 +150,7 @@ export function ActivityDetail({ activity, isNew, onSaved, onDeleted }: { activi
       <Card className="p-4 space-y-3">
         <Eyebrow>{t('act.edit')}</Eyebrow>
         <select value={a.sport} onChange={e => setA({ ...a, sport: e.target.value as ActivitySport })} className={inputCls}>
-          {(['run', 'trail_run', 'walk', 'hike', 'ride', 'mtb', 'indoor_ride', 'outdoor_intervals', 'swim_pool', 'swim_open', 'boxing', 'kickboxing', 'mma', 'row', 'gym', 'other'] as ActivitySport[]).map(x => <option key={x} value={x}>{sportName(x, locale)}</option>)}
+          {(['run', 'trail_run', 'walk', 'hike', 'ride', 'mtb', 'indoor_ride', 'outdoor_intervals', 'swim_pool', 'swim_open', 'boxing', 'kickboxing', 'muay_thai', 'hiit', 'mma', 'row', 'gym', 'other'] as ActivitySport[]).map(x => <option key={x} value={x}>{sportName(x, locale)}</option>)}
         </select>
         <div><div className="text-[12px] text-mute mb-1">{t('act.rpe_q')}</div><Segmented value={a.rpe ?? 0} onChange={v => setA({ ...a, rpe: v || undefined })} options={[0, 2, 4, 6, 7, 8, 9, 10].map(v => ({ value: v, label: v ? String(v) : '–' }))} /></div>
         <textarea value={a.notes ?? ''} onChange={e => setA({ ...a, notes: e.target.value })} placeholder={t('act.notes')} maxLength={1000} className={cx(inputCls, 'h-20 py-3 resize-none')} />
@@ -194,9 +205,24 @@ function analyze(a: Activity, s: ReturnType<typeof enrich>, sp: ReturnType<typeo
   }
   if (a.elevGainM > 80 && full.length) { const up = full.filter(x => x.elev > 10), flat = full.filter(x => Math.abs(x.elev) <= 5); if (up.length && flat.length) out.push(t('act.an.hills', { s: Math.round(up.reduce((x, y) => x + y.sec, 0) / up.length - flat.reduce((x, y) => x + y.sec, 0) / flat.length) })); }
   if (a.quality.gps === 'poor') out.push(t('act.an.gps_poor'));
-  if (isCombat(a.sport) && a.rounds?.length && a.rounds.filter(r => r.recovery != null).length >= 2) {
+  if ((isCombat(a.sport) || a.combat) && a.rounds?.length && a.rounds.filter(r => r.recovery != null).length >= 2) {
     const r = a.rounds.filter(x => x.recovery != null); const d = r[r.length - 1].recovery! - r[0].recovery!;
     out.push(t(d < -5 ? 'act.an.combat_fatigue' : 'act.an.combat_steady', { b: Math.abs(d) }));
+  }
+  if (a.combat?.planned != null) {
+    if (a.combat.endedEarly) out.push(t('tm.an.early', { c: a.combat.completed ?? 0, p: a.combat.planned }));
+    const wh = (a.rounds ?? []).filter(r => r.avgHr != null);
+    if (wh.length >= 2) {
+      const top = wh.reduce((x, y) => (y.avgHr! > x.avgHr! ? y : x));
+      out.push(t('tm.an.hardest', { n: top.n, b: top.avgHr! }));
+      const first = wh[0].avgHr!, last = wh[wh.length - 1].avgHr!;
+      if (last - first >= 8) out.push(t('tm.an.drift', { b: last - first }));
+    }
+    const rp = (a.rounds ?? []).filter(r => r.rpe != null);
+    if (rp.length >= 2 && rp[rp.length - 1].rpe! - rp[0].rpe! >= 2) out.push(t('tm.an.rpe_up', { a: rp[0].rpe!, b: rp[rp.length - 1].rpe! }));
+    const tgt = a.combat.target; const inten = wh.length ? Math.round(wh.reduce((x, y) => x + (y.intensity ?? 0), 0) / wh.length) : null;
+    if (inten != null) out.push(t('tm.an.intensity', { p: inten }));
+    if (tgt && inten != null) { if (tgt === 'easy' && inten > 80) out.push(t('tm.an.too_hard')); if (tgt === 'hard' && inten < 75) out.push(t('tm.an.too_easy')); }
   }
   if (!PR_DISTANCES.length) return out;
   return out;

@@ -22,14 +22,16 @@ export const hrHub = {
   supported: bleSupported,
   get: current,
   subscribe(l: Listener) { listeners.add(l); return () => { listeners.delete(l); }; },
-  async connect() {
+  async connect(saved?: any) {
     state.status = 'connecting'; state.error = ''; emit();
     try {
-      conn = await connectHeartRate(bpm => { state.bpm = bpm; state.at = Date.now(); emit(); }, s => { state.status = s; if (s === 'connected') { state.battery = conn?.battery; } emit(); });
+      conn = await connectHeartRate(bpm => { state.bpm = bpm; state.at = Date.now(); emit(); }, s => { state.status = s; if (s === 'connected') { state.battery = conn?.battery; } emit(); }, saved);
       state.name = conn.name; state.battery = conn.battery; state.status = 'connected'; emit();
     } catch (e) {
       state.status = 'error'; state.error = e instanceof Error ? e.message : String(e); emit();
     }
   },
+  id: () => conn?.id,
+  lastAt: () => state.at,
   disconnect() { conn?.disconnect(); conn = null; state.status = 'disconnected'; state.bpm = null; emit(); },
 };

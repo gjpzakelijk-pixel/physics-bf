@@ -13,12 +13,12 @@ export function haversine(aLat: number, aLon: number, bLat: number, bLon: number
 /** Highest plausible speed per sport (m/s) — faster jumps between fixes are GPS errors. */
 export const MAX_SPEED: Record<ActivitySport, number> = {
   run: 11, trail_run: 9, walk: 4, hike: 4, ride: 25, mtb: 20, indoor_ride: 30, outdoor_intervals: 11, swim_open: 3,
-  swim_pool: 3, boxing: 8, kickboxing: 8, mma: 8, gym: 8, row: 8, other: 30,
+  swim_pool: 3, boxing: 8, kickboxing: 8, mma: 8, muay_thai: 8, hiit: 11, gym: 8, row: 8, other: 30,
 };
 /** Below this speed you are considered stopped (auto-pause & moving time). */
 export const STOP_SPEED: Record<ActivitySport, number> = {
   run: 0.9, trail_run: 0.6, walk: 0.45, hike: 0.35, ride: 1.5, mtb: 1.0, indoor_ride: 0.5, outdoor_intervals: 0.8, swim_open: 0.2,
-  swim_pool: 0.2, boxing: 0, kickboxing: 0, mma: 0, gym: 0, row: 0.5, other: 0.5,
+  swim_pool: 0.2, boxing: 0, kickboxing: 0, mma: 0, muay_thai: 0, hiit: 0, gym: 0, row: 0.5, other: 0.5,
 };
 
 export interface Fix { t: number; lat: number; lon: number; alt?: number; acc?: number }

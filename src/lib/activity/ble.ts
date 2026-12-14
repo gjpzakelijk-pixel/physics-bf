@@ -18,12 +18,12 @@ export function parseHeartRate(v: DataView): { bpm: number; rr: number[]; contac
   return { bpm, rr, contact };
 }
 
-export interface HrConnection { name: string; battery?: number; disconnect(): void }
+export interface HrConnection { name: string; id?: string; battery?: number; disconnect(): void }
 
-export async function connectHeartRate(onHr: (bpm: number, rr: number[]) => void, onState: (s: 'connected' | 'reconnecting' | 'disconnected') => void): Promise<HrConnection> {
+export async function connectHeartRate(onHr: (bpm: number, rr: number[]) => void, onState: (s: 'connected' | 'reconnecting' | 'disconnected') => void, saved?: any): Promise<HrConnection> {
   const bt = (navigator as any).bluetooth;
   if (!bt) throw new Error('unsupported');
-  const device = await bt.requestDevice({ filters: [{ services: ['heart_rate'] }], optionalServices: ['battery_service'] });
+  const device = saved ?? await bt.requestDevice({ filters: [{ services: ['heart_rate'] }], optionalServices: ['battery_service'] });
   let stopped = false;
   let battery: number | undefined;
   const start = async () => {
@@ -45,5 +45,5 @@ export async function connectHeartRate(onHr: (bpm: number, rr: number[]) => void
     onState('disconnected');
   });
   await start();
-  return { name: device.name ?? 'Heart rate monitor', get battery() { return battery; }, disconnect() { stopped = true; try { device.gatt.disconnect(); } catch { /* ignore */ } } } as HrConnection;
+  return { name: device.name ?? 'Heart rate monitor', id: device.id, get battery() { return battery; }, disconnect() { stopped = true; try { device.gatt.disconnect(); } catch { /* ignore */ } } } as HrConnection;
 }

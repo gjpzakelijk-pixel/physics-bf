@@ -18,7 +18,7 @@ import { ChevronLeft, ChevronRight, Download, Moon, Play, Plus, Star, Trash2, Za
 import { Button, Card, Chip, Eyebrow, Segmented, Sheet, cx, inputCls } from '@/ui/primitives';
 import { ActivityDetail, PR_LABEL } from './ActivityDetail';
 import { Bars, LineChart } from './Charts';
-import { CombatTimer } from './CombatTimer';
+import { RoundTimer, readTimerRecovery } from './RoundTimer';
 import { Devices } from './Devices';
 import { LiveActivity, StartSheet, clearRecovery, readRecovery, type LiveConfig, type RecSnapshot } from './LiveActivity';
 import { MapView } from './MapView';
@@ -38,7 +38,9 @@ export function ActivitiesHub({ open, inline, onClose, toast, goCoach }: { open:
   const [view, setView] = useState<{ a: Activity; isNew?: boolean } | null>(null);
   const [combat, setCombat] = useState(false);
   const [rec, setRec] = useState<RecSnapshot | null>(null);
-  useEffect(() => { if (open || inline) setRec(readRecovery()); }, [open, inline]);
+  const [trec, setTrec] = useState<ReturnType<typeof readTimerRecovery>>(null);
+  const [timerResume, setTimerResume] = useState<ReturnType<typeof readTimerRecovery>>(null);
+  useEffect(() => { if (open || inline) { setRec(readRecovery()); setTrec(readTimerRecovery()); } }, [open, inline]);
   if (!inline && (!open || typeof document === 'undefined')) return null;
   const consentGps = state.activitySettings.consent.gps;
 
@@ -53,6 +55,11 @@ export function ActivitiesHub({ open, inline, onClose, toast, goCoach }: { open:
         </div>
 
         {tab === 'start' && <div className="space-y-4">
+          {trec && <Card className="p-4 border-amber-300/40"><Eyebrow className="mb-1">{t('tm.recover_title')}</Eyebrow>
+            <p className="text-[13px] text-white/80">{t('tm.recover_sub', { n: trec.clock.phases[trec.clock.idx]?.round ?? 0, m: trec.clock.phases.filter(x => x.kind === 'work').length })}</p>
+            <div className="flex gap-2 mt-3"><Button size="sm" onClick={() => { setTimerResume(trec); setTrec(null); setCombat(true); }}>{t('act.recover_resume')}</Button>
+              <Button size="sm" variant="ghost" onClick={() => { try { localStorage.removeItem('physicsbf:timer:v1'); } catch { /* ignore */ } setTrec(null); }}>{t('act.discard')}</Button></div></Card>}
+          <Card className="p-5 flex items-center gap-3 bg-[radial-gradient(120%_140%_at_100%_0%,rgba(142,209,252,0.18),transparent_60%)]" onClick={() => setCombat(true)}><div className="size-11 rounded-2xl bg-lime text-ink grid place-items-center shrink-0"><Zap size={20} /></div><div className="flex-1"><div className="font-display uppercase font-bold text-lg leading-none">{t('act.combat_title')}</div><div className="text-[12px] text-mute">{t('act.combat_sub')}</div></div><ChevronRight size={18} className="text-mute" /></Card>
           {rec && <Card className="p-4 border-amber-300/40"><Eyebrow className="mb-1">{t('act.recover_title')}</Eyebrow>
             <p className="text-[13px] text-white/80">{t('act.recover_sub', { name: sportName(rec.sport, locale), d: fmtKm(rec.samples[rec.samples.length - 1]?.d ?? 0), t: fmtDur(rec.activeMs / 1000) })}</p>
             <div className="flex gap-2 mt-3"><Button size="sm" onClick={() => { setLive({ config: { sport: rec.sport }, resume: rec }); setRec(null); }}>{t('act.recover_resume')}</Button>
@@ -62,7 +69,6 @@ export function ActivitiesHub({ open, inline, onClose, toast, goCoach }: { open:
             <Eyebrow>{t('act.choose_sport')}</Eyebrow>
             <div className="grid grid-cols-3 gap-2">{START_SPORTS.map(s => <button key={s} onClick={() => setStartSport(s)} className="rounded-2xl bg-graphite border border-line p-3 text-left active:scale-[0.98]"><Play size={15} className="text-lime mb-1.5" /><div lang={locale} className="text-[12.5px] font-semibold leading-tight [overflow-wrap:anywhere] [hyphens:auto]">{sportName(s, locale)}</div></button>)}</div>
           </>}
-          <Card className="p-4 flex items-center gap-3" onClick={() => setCombat(true)}><Zap size={20} className="text-lime" /><div className="flex-1"><div className="font-semibold">{t('act.combat_title')}</div><div className="text-[12px] text-mute">{t('act.combat_sub')}</div></div><ChevronRight size={18} className="text-mute" /></Card>
           <Card className="p-4 flex items-center gap-3" onClick={() => setTab('devices')}><Download size={20} className="text-lime" /><div className="flex-1"><div className="font-semibold">{t('act.import_title')}</div><div className="text-[12px] text-mute">{t('act.import_sub')}</div></div><ChevronRight size={18} className="text-mute" /></Card>
           <Insights goCoach={() => { onClose(); goCoach(); }} />
           <p className="text-[11.5px] text-mute">{t('act.pwa_note')}</p>
@@ -81,8 +87,8 @@ export function ActivitiesHub({ open, inline, onClose, toast, goCoach }: { open:
       <Sheet open={!!startSport} onClose={() => setStartSport(null)} title={startSport ? sportName(startSport, locale) : ''}>
         {startSport && <StartSheet sport={startSport} onStart={c => { setStartSport(null); setLive({ config: c }); }} />}
       </Sheet>
-      <Sheet open={combat} onClose={() => setCombat(false)} title={t('act.combat_title')} full>
-        {combat && <CombatTimer onDone={a => { setCombat(false); setView({ a, isNew: true }); }} />}
+      <Sheet open={combat} onClose={() => { setCombat(false); setTimerResume(null); }} title={t('act.combat_title')} full>
+        {combat && <RoundTimer resumeRec={timerResume} onDone={a => { setCombat(false); setTimerResume(null); setView({ a, isNew: true }); }} />}
       </Sheet>
       <Sheet open={!!view} onClose={() => setView(null)} title={view?.isNew ? t('act.summary') : t('act.activity')} full>
         {view && <ActivityDetail activity={view.a} isNew={view.isNew} onSaved={() => { setView(null); toast(t('act.saved')); setTab('history'); }} onDeleted={() => setView(null)} />}
@@ -130,7 +136,7 @@ function Filters(f: ReturnType<typeof useFiltered>) {
         <Chip className="h-8 text-[12px] shrink-0" active={custom} onClick={() => setCustom(true)}>{t('act.per.custom')}</Chip></div>
       {custom && <div className="grid grid-cols-2 gap-2"><input type="date" value={f.from} onChange={e => f.setFrom(e.target.value)} className={inputCls} /><input type="date" value={f.to} onChange={e => f.setTo(e.target.value)} className={inputCls} /></div>}
       <div className="flex gap-2">
-        <select value={f.sport} onChange={e => f.setSport(e.target.value)} className={cx(inputCls, 'h-10 text-[13px]')}>{['all', 'run', 'ride', 'swim', 'combat', 'walk', 'hike', 'row', 'other'].map(s => <option key={s} value={s}>{t(`act.fs.${s}`)}</option>)}</select>
+        <select value={f.sport} onChange={e => f.setSport(e.target.value)} className={cx(inputCls, 'h-10 text-[13px]')}>{['all', 'run', 'ride', 'swim', 'combat', 'hiit', 'walk', 'hike', 'row', 'other'].map(s => <option key={s} value={s}>{t(`act.fs.${s}`)}</option>)}</select>
         <select value={f.device} onChange={e => f.setDevice(e.target.value)} className={cx(inputCls, 'h-10 text-[13px]')}><option value="all">{t('act.all_devices')}</option>{f.devices.map(d => <option key={d} value={d}>{t(`act.src.${d}`) !== `act.src.${d}` ? t(`act.src.${d}`) : d}</option>)}</select>
       </div>
     </div>

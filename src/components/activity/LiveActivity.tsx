@@ -12,6 +12,7 @@ import { Flame, Lock, Pause, Play, Plus, X } from '@/ui/icons';
 import { Button, Chip, Eyebrow, Segmented, cx, inputCls } from '@/ui/primitives';
 import { MapView } from './MapView';
 import { hrHub } from './hrHub';
+import { sensorHub } from './sensorHub';
 import { beep, speak } from '../performance/sound';
 
 const REC_KEY = 'physicsbf:recording:v1';
@@ -21,7 +22,7 @@ export const clearRecovery = () => { try { localStorage.removeItem(REC_KEY); } c
 
 export interface LiveConfig { sport: ActivitySport; pacerSecPerKm?: number; ghost?: Activity; route?: PlannedRoute; intervals?: { work: number; rest: number; reps: number } }
 
-const ALL_STATS = ['time', 'moving', 'distance', 'pace', 'avg_pace', 'speed', 'avg_speed', 'max_speed', 'hr', 'zone', 'elev', 'kcal', 'cad'] as const;
+const ALL_STATS = ['time', 'moving', 'distance', 'pace', 'avg_pace', 'speed', 'avg_speed', 'max_speed', 'hr', 'zone', 'elev', 'kcal', 'cad', 'pwr'] as const;
 
 export function LiveActivity({ config, resume, onDone, onClose }: { config: LiveConfig; resume?: RecSnapshot; onDone: (a: Activity) => void; onClose: () => void }) {
   const { t, locale, state, setActivitySettings } = useApp();
@@ -29,7 +30,7 @@ export function LiveActivity({ config, resume, onDone, onClose }: { config: Live
   const st = state.activitySettings;
   const hr = useSyncExternalStore(hrHub.subscribe, hrHub.get, hrHub.get);
   const zones = useMemo(() => zoneModel(st.hr, p.age), [st.hr, p.age]);
-  const gpsSport = !['indoor_ride', 'swim_pool', 'boxing', 'kickboxing', 'mma', 'gym'].includes(config.sport);
+  const gpsSport = !['indoor_ride', 'swim_pool', 'boxing', 'kickboxing', 'mma', 'muay_thai', 'hiit', 'gym'].includes(config.sport);
 
   const [status, setStatus] = useState<'ready' | 'running' | 'paused' | 'autopaused'>(resume ? 'paused' : 'ready');
   const [samples, setSamples] = useState<Sample[]>(resume?.samples ?? []);
@@ -65,8 +66,13 @@ export function LiveActivity({ config, resume, onDone, onClose }: { config: Live
       // Heart-rate-only sampling (indoor, combat, or between GPS fixes): one sample per second with the real strap value.
       const lastT = samplesRef.current[samplesRef.current.length - 1]?.t ?? -99;
       if (statusRef.current === 'running' && (!gpsSport || elapsed() - lastT > 2)) {
-        const h = hrHub.get().bpm;
-        if (h != null || !gpsSport) setSamples(s => { const prev = s[s.length - 1]; return [...s, { t: Math.round(elapsed()), hr: h ?? undefined, d: prev?.d }]; });
+        const h = hrHub.get().bpm, sn = sensorHub.get();
+        if (h != null || !gpsSport || sn.pwr != null || sn.cad != null) setSamples(s => {
+          const prev = s[s.length - 1], tt = Math.round(elapsed());
+          // indoor: distance only from a real speed sensor / trainer — otherwise it stays empty
+          const d = !gpsSport && sn.speed != null ? (prev?.d ?? 0) + (sn.speed / 3.6) * Math.max(0, Math.min(5, tt - (prev?.t ?? tt))) : prev?.d;
+          return [...s, { t: tt, hr: h ?? undefined, d, v: !gpsSport && sn.speed != null ? sn.speed / 3.6 : undefined, pwr: sn.pwr ?? undefined, cad: sn.cad ?? undefined }];
+        });
       }
       tick(x => x + 1);
     }, 1000);
@@ -96,8 +102,8 @@ export function LiveActivity({ config, resume, onDone, onClose }: { config: Live
       if (statusRef.current !== 'running') { lastFix.current = f; return; }
       lastFix.current = f;
       const d = (prev?.d ?? samplesRef.current[samplesRef.current.length - 1]?.d ?? 0) + moved;
-      const h = hrHub.get().bpm;
-      setSamples(s => [...s, { t: Math.round(f.t * 10) / 10, lat: f.lat, lon: f.lon, alt: f.alt != null ? Math.round(f.alt * 10) / 10 : undefined, acc: Math.round(f.acc ?? 0), hr: h ?? undefined, d, v }]);
+      const h = hrHub.get().bpm, sn = sensorHub.get();
+      setSamples(s => [...s, { t: Math.round(f.t * 10) / 10, lat: f.lat, lon: f.lon, alt: f.alt != null ? Math.round(f.alt * 10) / 10 : undefined, acc: Math.round(f.acc ?? 0), hr: h ?? undefined, d, v, pwr: sn.pwr ?? undefined, cad: sn.cad ?? undefined }]);
     }, err => setGpsError(err.code === 1 ? 'denied' : 'unavailable'), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     return () => navigator.geolocation.clearWatch(id);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -193,6 +199,7 @@ export function LiveActivity({ config, resume, onDone, onClose }: { config: Live
       case 'zone': return [zone ? `Z${zone}` : '–', t('act.st.zone') + (zones.estimatedMax ? ' *' : '')];
       case 'elev': return [`${Math.round(gain)}`, t('act.st.elev')];
       case 'kcal': return [`~${kcal}`, t('act.st.kcal')];
+      case 'pwr': { const c = samples.filter(s => s.pwr != null).slice(-3); return [c.length ? String(Math.round(c.reduce((a, s) => a + s.pwr!, 0) / c.length)) : '–', t('act.st.pwr')]; }
       case 'cad': { const c = samples.filter(s => s.cad).slice(-5); return [c.length ? String(Math.round(c.reduce((a, s) => a + s.cad!, 0) / c.length)) : '–', t('act.st.cad')]; }
       default: return ['', ''];
     }
@@ -279,7 +286,7 @@ function ghostDelta(g: Activity, dist: number, t: number): number | null {
   return Math.round(a.t + (b.t - a.t) * k - t);
 }
 
-function LockOverlay({ onUnlock, t, big }: { onUnlock: () => void; t: (k: string) => string; big: [string, string] }) {
+export function LockOverlay({ onUnlock, t, big }: { onUnlock: () => void; t: (k: string) => string; big: [string, string] }) {
   const [prog, setProg] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const down = () => { let v = 0; timer.current = setInterval(() => { v += 10; setProg(v); if (v >= 100) { clearInterval(timer.current); onUnlock(); } }, 100); };

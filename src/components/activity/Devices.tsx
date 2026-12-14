@@ -1,7 +1,7 @@
 'use client';
 // Connected Devices: what really works today (BLE heart-rate straps in Chromium browsers, file imports from any watch,
 // Apple Health export) and an honest overview of platforms that need a native app or developer approval.
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { fromParsed, isDuplicate } from '@/lib/activity/build';
 import { AppleHealthParser, parseCsv, parseFit, parseGpx, parseTcx } from '@/lib/activity/formats';
 import type { Activity } from '@/lib/activity/types';
@@ -9,19 +9,47 @@ import { useApp } from '@/lib/store/app-store';
 import { AlertTriangle, Check, ChevronDown, Download } from '@/ui/icons';
 import { Button, Card, Chip, Eyebrow, cx } from '@/ui/primitives';
 import { hrHub } from './hrHub';
+import { sensorHub } from './sensorHub';
+import { permittedDevices, type SensorKind } from '@/lib/activity/sensors';
+import * as TA from './timerAudio';
 
 type Status = 'works' | 'file' | 'native' | 'approval' | 'unsupported';
 const PLATFORMS: { id: string; status: Status }[] = [
   { id: 'ble_hr', status: 'works' }, { id: 'garmin', status: 'file' }, { id: 'apple_health', status: 'file' }, { id: 'apple_watch_live', status: 'native' },
   { id: 'health_connect', status: 'native' }, { id: 'garmin_api', status: 'approval' }, { id: 'polar', status: 'file' }, { id: 'coros', status: 'file' },
   { id: 'suunto', status: 'file' }, { id: 'wahoo', status: 'file' }, { id: 'fitbit', status: 'approval' }, { id: 'whoop', status: 'approval' }, { id: 'oura', status: 'approval' },
-  { id: 'samsung', status: 'native' }, { id: 'strava', status: 'unsupported' }, { id: 'ble_power', status: 'native' },
+  { id: 'samsung', status: 'native' }, { id: 'strava', status: 'unsupported' }, { id: 'ble_power', status: 'works' },
 ];
 
 export function Devices({ toast }: { toast: (m: string) => void }) {
   const { t, locale, state, saveActivity, importMetrics, setActivitySettings } = useApp();
   const st = state.activitySettings;
   const hr = useSyncExternalStore(hrHub.subscribe, hrHub.get, hrHub.get);
+  const sens = useSyncExternalStore(sensorHub.subscribe, sensorHub.get, sensorHub.get);
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(i); }, []);
+  const saved = st.sensors?.saved ?? [];
+  const remember = (kind: string, name: string, id?: string) => {
+    if (!name || saved.some(x => x.kind === kind && x.name === name)) return;
+    setActivitySettings({ ...st, sensors: { ...st.sensors, saved: [...saved, { kind, name, id }] } });
+  };
+  const forget = (i: number) => setActivitySettings({ ...st, sensors: { ...st.sensors, saved: saved.filter((_, k) => k !== i) } });
+  useEffect(() => { if (hr.status === 'connected' && hr.name) remember('hr', hr.name, hrHub.id()); }, [hr.status, hr.name]); // eslint-disable-line
+  const { logWeight } = useApp();
+  useEffect(() => { sensorHub.onWeight((kg, dev) => { logWeight(kg); toast(t('dev.scale_logged', { kg: String(kg).replace('.', ','), d: dev })); }); return () => sensorHub.onWeight(null); }, []); // eslint-disable-line
+  const reconnect = async () => {
+    const devs = await permittedDevices();
+    if (!devs.length) { toast(t('dev.reconnect_none')); return; }
+    let n = 0;
+    for (const x of saved) {
+      const d = devs.find(v => (x.id && v.id === x.id) || v.name === x.name); if (!d) continue;
+      if (x.kind === 'hr' && hr.status !== 'connected') { await hrHub.connect(d); n++; }
+      else if (x.kind !== 'hr') { if (await sensorHub.connect(x.kind as SensorKind, st.sensors?.wheelM, d)) n++; }
+    }
+    toast(n ? t('dev.reconnected', { n }) : t('dev.reconnect_none'));
+  };
+  const testSound = async () => { await TA.unlock(st.timer?.pack ?? 'classic', st.timer?.mixMusic ?? true); TA.setMuted(false); TA.setVolume(st.timer?.volume ?? 0.9); await TA.play(st.timer?.pack ?? 'classic', 'bell'); TA.say(t('dev.test_voice'), locale, 1.2); };
+  const ago = (at: number) => (at ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null);
   const [open, setOpen] = useState<string | null>(null);
   const [log, setLog] = useState<{ ok: boolean; text: string }[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -90,9 +118,53 @@ export function Devices({ toast }: { toast: (m: string) => void }) {
           {needConsent('ble') ? <Button size="sm" onClick={() => grant('ble')}>{t('act.consent_ble')}</Button>
             : hr.status === 'connected' ? <div className="flex gap-2"><Button size="sm" variant="soft" onClick={() => { setActivitySettings({ ...st, primaryDevice: hr.name }); toast('✓'); }}>{st.primaryDevice === hr.name ? `★ ${t('act.primary')}` : t('act.make_primary')}</Button><Button size="sm" variant="ghost" onClick={() => hrHub.disconnect()}>{t('act.disconnect')}</Button></div>
             : <Button size="sm" onClick={() => hrHub.connect()}>{t('act.scan')}</Button>}
+          {hr.status === 'connected' && <p className="text-[12px] text-white/60">{t('dev.last_data', { s: ago(hrHub.lastAt()) ?? '–' })}{ago(hrHub.lastAt()) != null && ago(hrHub.lastAt())! > 5 ? ` · ${t('dev.no_data')}` : ''}</p>}
           <p className="text-[11.5px] text-mute">{t('act.ble_note')}</p>
+          <p className="text-[11px] text-mute">{t('dev.rssi_note')}</p>
         </>}
       </Card>
+
+      <Card className="p-5 space-y-3">
+        <div className="flex items-center justify-between"><Eyebrow>{t('dev.audio_title')}</Eyebrow>{badge('works')}</div>
+        <p className="text-[13px] text-white/80">{t('dev.audio_sub')}</p>
+        <div className="flex items-center gap-3"><span className="text-[13px] text-white/80 flex-1">{t('tm.volume')}</span>
+          <input type="range" min={0} max={1} step={0.05} defaultValue={st.timer?.volume ?? 0.9} onChange={e => TA.setVolume(+e.target.value)} onPointerUp={e => st.timer && setActivitySettings({ ...st, timer: { ...st.timer, volume: +(e.target as HTMLInputElement).value } })} className="w-40 accent-[#8ED1FC]" /></div>
+        <Button variant="soft" size="sm" onClick={testSound}>{t('tm.test')}</Button>
+        <p className="text-[11.5px] text-mute">{t('dev.audio_note')}</p>
+      </Card>
+
+      <Card className="p-5 space-y-3">
+        <div className="flex items-center justify-between"><Eyebrow>{t('dev.sensors_title')}</Eyebrow>{badge(sensorHub.supported() ? 'works' : 'native')}</div>
+        {!sensorHub.supported() ? <p className="text-[13px] text-amber-200 flex gap-2"><AlertTriangle size={15} className="shrink-0 mt-0.5" />{t('dev.sensors_unsupported')}</p> : <>
+          {(['power', 'csc', 'ftms', 'scale'] as SensorKind[]).map(k => {
+            const x = sens.sensors.find(v => v.kind === k);
+            const on = x?.status === 'connected' || x?.status === 'reconnecting';
+            const a = x ? ago(x.lastAt) : null;
+            return (
+              <div key={k} className="rounded-2xl bg-graphite/60 border border-line p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div><div className="text-[14px] font-medium">{t(`dev.s.${k}`)}</div>
+                    <div className="text-[11.5px] text-white/60">{x ? `${x.name || ''} ${t(`dev.st.${x.status}`)}${x.battery != null ? ` · 🔋 ${x.battery}%` : ''}${a != null && on ? ` · ${t('dev.last_data', { s: a })}` : ''}` : t('dev.st.idle')}</div></div>
+                  {on ? <Button size="sm" variant="ghost" onClick={() => sensorHub.disconnect(k)}>{t('act.disconnect')}</Button>
+                    : <Button size="sm" variant="soft" onClick={async () => { if (needConsent('ble')) grant('ble'); const c = await sensorHub.connect(k, st.sensors?.wheelM); if (c) remember(k, c.name, c.id); }}>{x?.status === 'connecting' ? '…' : t('dev.connect')}</Button>}
+                </div>
+                {on && a != null && a <= 4 && <div className="text-[13px] mt-1 tabular-nums">{x!.last.pwr != null && <span className="mr-3">⚡ {x!.last.pwr} W</span>}{x!.last.cad != null && <span className="mr-3">↻ {x!.last.cad} rpm</span>}{x!.last.speedKmh != null && <span className="mr-3">{x!.last.speedKmh} km/h</span>}{x!.last.weightKg != null && <span>{x!.last.weightKg} kg</span>}</div>}
+                {x?.status === 'error' && <p className="text-[11.5px] text-[#ff9a9a] mt-1">{x.error}</p>}
+              </div>
+            );
+          })}
+          <div className="flex items-center gap-3"><span className="text-[12.5px] text-white/75 flex-1">{t('dev.wheel')}</span>
+            <input inputMode="numeric" defaultValue={Math.round((st.sensors?.wheelM ?? 2.105) * 1000)} onBlur={e => { const v = +e.target.value; if (v > 1000 && v < 3000) setActivitySettings({ ...st, sensors: { ...st.sensors, wheelM: v / 1000 } }); }} className="w-20 h-9 text-center rounded-xl bg-graphite border border-line" /><span className="text-[12px] text-mute">mm</span></div>
+          <p className="text-[11.5px] text-mute">{t('dev.sensors_note')}</p>
+        </>}
+      </Card>
+
+      {saved.length > 0 && <Card className="p-5 space-y-2">
+        <Eyebrow>{t('dev.saved')}</Eyebrow>
+        {saved.map((x, i) => <div key={i} className="flex items-center justify-between text-[13px]"><span>{x.name} <span className="text-mute">· {t(`dev.s.${x.kind}`)}</span></span><button className="text-[12px] text-white/55" onClick={() => forget(i)}>{t('dev.forget')}</button></div>)}
+        {hrHub.supported() && <Button size="sm" variant="soft" onClick={reconnect}>{t('dev.reconnect')}</Button>}
+        <p className="text-[11px] text-mute">{t('dev.saved_note')}</p>
+      </Card>}
 
       <Card className="p-5 space-y-3">
         <div className="flex items-center justify-between"><Eyebrow>{t('act.dev_files')}</Eyebrow>{badge('file')}</div>

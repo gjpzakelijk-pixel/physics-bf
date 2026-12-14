@@ -9,7 +9,7 @@ const NAMES: Record<string, { en: string; nl: string }> = {
   run: { en: 'Run', nl: 'Hardloopsessie' }, trail_run: { en: 'Trail run', nl: 'Trailrun' }, walk: { en: 'Walk', nl: 'Wandeling' }, hike: { en: 'Hike', nl: 'Hike' },
   ride: { en: 'Ride', nl: 'Fietsrit' }, mtb: { en: 'MTB ride', nl: 'MTB-rit' }, indoor_ride: { en: 'Indoor ride', nl: 'Indoor fietsen' }, outdoor_intervals: { en: 'Intervals', nl: 'Intervaltraining' },
   swim_pool: { en: 'Pool swim', nl: 'Zwemmen (bad)' }, swim_open: { en: 'Open water swim', nl: 'Openwaterzwemmen' }, boxing: { en: 'Boxing session', nl: 'Bokstraining' },
-  kickboxing: { en: 'Kickboxing session', nl: 'Kickbokstraining' }, mma: { en: 'MMA session', nl: 'MMA-training' }, gym: { en: 'Strength', nl: 'Krachttraining' }, row: { en: 'Rowing', nl: 'Roeien' }, other: { en: 'Activity', nl: 'Activiteit' },
+  kickboxing: { en: 'Kickboxing session', nl: 'Kickbokstraining' }, mma: { en: 'MMA session', nl: 'MMA-training' }, muay_thai: { en: 'Muay Thai session', nl: 'Muay Thai-training' }, hiit: { en: 'Interval training', nl: 'Intervaltraining (HIIT)' }, gym: { en: 'Strength', nl: 'Krachttraining' }, row: { en: 'Rowing', nl: 'Roeien' }, other: { en: 'Activity', nl: 'Activiteit' },
 };
 export const sportName = (s: ActivitySport, l: 'en' | 'nl') => NAMES[s]?.[l] ?? s;
 export const dedupKey = (sport: string, startedAt: string) => `${sport.replace(/_.*/, '')}|${new Date(startedAt).toISOString().slice(0, 16)}`;

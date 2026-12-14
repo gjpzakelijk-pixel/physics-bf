@@ -1,8 +1,9 @@
+import type { TimerConfig, TimerPreset } from './interval';
 // Unified activity & health-metric model. Every value records where it came from and whether it was measured or estimated.
 
 export type ActivitySport =
   | 'run' | 'trail_run' | 'walk' | 'hike' | 'ride' | 'mtb' | 'indoor_ride' | 'outdoor_intervals'
-  | 'swim_pool' | 'swim_open' | 'boxing' | 'kickboxing' | 'mma' | 'gym' | 'row' | 'other';
+  | 'swim_pool' | 'swim_open' | 'boxing' | 'kickboxing' | 'mma' | 'muay_thai' | 'hiit' | 'gym' | 'row' | 'other';
 
 export type DataSource = 'gps' | 'ble' | 'gpx' | 'tcx' | 'fit' | 'csv' | 'apple_health' | 'manual' | 'app';
 export type Quality = 'measured' | 'imported' | 'manual' | 'estimated';
@@ -18,7 +19,7 @@ export interface Sample {
 
 export interface Lap { t: number; d: number }
 export interface Split { km: number; sec: number; d: number; elev: number; hr?: number }
-export interface RoundStat { n: number; workSec: number; restSec: number; avgHr?: number; maxHr?: number; endHr?: number; restEndHr?: number; recovery?: number; rpe?: number; zoneSec?: number[] }
+export interface RoundStat { n: number; workSec: number; restSec: number; avgHr?: number; maxHr?: number; endHr?: number; hr30?: number; restEndHr?: number; recovery?: number; rpe?: number; zoneSec?: number[]; intensity?: number; missingSec?: number }
 
 export interface Activity {
   id: string;
@@ -42,7 +43,8 @@ export interface Activity {
   samples: Sample[];        // downsampled for storage
   laps: Lap[];
   rounds?: RoundStat[];     // combat sessions
-  combat?: { type: string; rounds: number; roundSec: number; restSec: number; target?: string; format?: string };
+  combat?: { type: string; rounds: number; roundSec: number; restSec: number; target?: string; format?: string; planned?: number; completed?: number; endedEarly?: boolean;
+    warmupSec?: number; cooldownSec?: number; workSec?: number; restTotalSec?: number; preset?: string; blocks?: { name: string; rounds: number; workSec: number; restSec: number }[] };
   pool?: { lengthM: number; lengths?: number };
   isPrivate: boolean;       // routes are private by default
   quality: { gps?: 'good' | 'fair' | 'poor'; hrDropouts?: number; prEligible: boolean };
@@ -78,6 +80,15 @@ export interface Goal {
 
 export interface PlannedRoute { id: string; name: string; points: [number, number][]; distanceM: number; loop: boolean; favorite: boolean; createdAt: string }
 
+export interface TimerColors { prep: string; warmup: string; work: string; last10: string; rest: string; cooldown: string }
+export interface TimerPrefs {
+  cfg: TimerConfig; presetId: string; sport: ActivitySport; sessionType: string;
+  pack: 'classic' | 'fight' | 'digital'; mode: 'sounds' | 'voice' | 'both'; volume: number;
+  warn30: boolean; warn10: boolean; countWork: boolean; spokenCount: boolean; vibrate: boolean; mixMusic: boolean;
+  colors: TimerColors; presets: TimerPreset[];
+}
+export const defaultTimerColors = (): TimerColors => ({ prep: '#F5C542', warmup: '#F5C542', work: '#34C759', last10: '#FF9F0A', rest: '#FF453A', cooldown: '#8ED1FC' });
+
 export interface ActivitySettings {
   hr: { max?: number; maxMeasured?: boolean; rest?: number; zones?: number[]; method: 'max' | 'reserve' };
   units: 'metric';
@@ -88,6 +99,8 @@ export interface ActivitySettings {
   primaryDevice?: string;
   consent: { health: boolean; gps: boolean; ble: boolean; appleHealth: boolean; fileImport: boolean; aiSummary: boolean; at?: string };
   notifications: { planned: boolean; intervals: boolean; zones: boolean; prs: boolean; goals: boolean; recovery: boolean; sync: boolean; weekly: boolean };
+  timer?: TimerPrefs;
+  sensors?: { wheelM?: number; saved?: { kind: string; name: string; id?: string }[] };
 }
 
 export const defaultActivitySettings = (): ActivitySettings => ({
@@ -102,4 +115,4 @@ export const defaultActivitySettings = (): ActivitySettings => ({
 export const GPS_SPORTS: ActivitySport[] = ['run', 'trail_run', 'walk', 'hike', 'ride', 'mtb', 'outdoor_intervals', 'swim_open'];
 export const isRide = (s: ActivitySport) => s === 'ride' || s === 'mtb' || s === 'indoor_ride';
 export const isRun = (s: ActivitySport) => s === 'run' || s === 'trail_run' || s === 'outdoor_intervals';
-export const isCombat = (s: ActivitySport) => s === 'boxing' || s === 'kickboxing' || s === 'mma';
+export const isCombat = (s: ActivitySport) => s === 'boxing' || s === 'kickboxing' || s === 'mma' || s === 'muay_thai';

@@ -66,6 +66,18 @@ interface Ctx {
 }
 
 const AppCtx = createContext<Ctx | null>(null);
+/** Round-timer sessions (last 28 days) summarised for the coach — measured values only, null when absent. */
+function timerSummary(recent: Activity[]): Record<string, number | string | null> {
+  const ts = recent.filter(a => a.combat?.planned != null).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const last = ts[ts.length - 1];
+  if (!last) return { timer_sessions_28d: 0 };
+  const rec = (last.rounds ?? []).filter(r => r.recovery != null).map(r => r.recovery!);
+  const inten = (last.rounds ?? []).filter(r => r.intensity != null).map(r => r.intensity!);
+  const avg = (x: number[]) => (x.length ? Math.round(x.reduce((a, b) => a + b, 0) / x.length) : null);
+  return { timer_sessions_28d: ts.length, last_timer_sport: last.sport, last_timer_type: String(last.combat!.type).slice(0, 40), last_timer_rounds: `${last.combat!.completed ?? 0}/${last.combat!.planned}`,
+    last_timer_round_sec: last.combat!.roundSec, last_timer_avg_recovery_bpm: avg(rec), last_timer_avg_intensity_pct: avg(inten), last_timer_rpe: last.rpe ?? null, last_timer_ended_early: last.combat!.endedEarly ? 'yes' : 'no' };
+}
+
 export const useApp = () => { const c = useContext(AppCtx); if (!c) throw new Error('useApp outside provider'); return c; };
 
 export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }: { repo: Repository; children: ReactNode; initialLocale?: Locale; onSignOut?: () => void }) {
@@ -237,7 +249,8 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
     const sl = st.dailyMetrics.filter(m => m.type === 'sleep_min').slice(-7);
     const activitySummary = { activities_28d: recent.length, run_km_28d: Math.round(recent.filter(a => a.sport.includes('run')).reduce((x, a) => x + a.distanceM, 0) / 100) / 10,
       ride_km_28d: Math.round(recent.filter(a => /ride|mtb/.test(a.sport)).reduce((x, a) => x + a.distanceM, 0) / 100) / 10, load_acute_7d: lt.acute, load_chronic_weekly: lt.chronic, load_ratio: lt.ratio,
-      hard_days_in_row: lt.hardStreak, readiness: rd.score, readiness_advice: rd.advice, sleep_avg_min_7d: sl.length ? Math.round(sl.reduce((x, m) => x + m.value, 0) / sl.length) : null };
+      hard_days_in_row: lt.hardStreak, readiness: rd.score, readiness_advice: rd.advice, sleep_avg_min_7d: sl.length ? Math.round(sl.reduce((x, m) => x + m.value, 0) / sl.length) : null,
+      ...timerSummary(recent) };
     const consent = st.activitySettings.consent.aiSummary;
     const ctx = { profile: st.profile!, program: st.program!, sessions: st.sessions.filter(s => s.status === 'finished'), today, currentWeek, todayWeekday: wd, insights: ins, activitySummary };
     // Prefer the server route (live AI when ANTHROPIC_API_KEY is set). Falls back to the local rule engine.
