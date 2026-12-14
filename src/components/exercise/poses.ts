@@ -70,6 +70,10 @@ export const POSES: Record<PoseKey, PoseDef> = {
     a: { t: 90, th: -90, sh: -90, ua: 150, fa: 100 }, b: { t: 90, th: -90, sh: 150, ua: 150, fa: 100 } },
   jump: { view: 'side', anchor: 'foot', hl: ['legs'],
     a: { t: 140, th: 75, sh: -35, ua: -40, fa: -30 }, b: { t: 180, th: 0, sh: 0, ua: 170, fa: 175, ft: 150, lift: 26 } },
+  punch: { view: 'side', anchor: 'foot', hl: ['arms', 'torso'], loop: 'walk',
+    a: { t: 172, th: 8, sh: -6, th2: -14, sh2: -8, ua: 30, fa: 160, ua2: 25, fa2: 165 }, b: { t: 168, th: 8, sh: -6, th2: -14, sh2: -8, ua: 92, fa: 90, ua2: 25, fa2: 165 } },
+  bike: { view: 'side', anchor: 'hip', hl: ['legs'], scene: 'seat', loop: 'walk',
+    a: { t: 155, th: 62, sh: -5, th2: 100, sh2: 35, ua: 120, fa: 100 }, b: { t: 155, th: 100, sh: 35, th2: 62, sh2: -5, ua: 120, fa: 100 } },
   dip: { view: 'side', anchor: 'hand', hl: ['arms'], scene: 'dipbars',
     a: { t: 175, th: -5, sh: -60, ua: 0, fa: 0 }, b: { t: 160, th: -5, sh: -60, ua: -80, fa: 0 } },
 };

@@ -29,6 +29,23 @@ function nextUpcoming(ctx: CoachContext): WorkoutDay | null {
   return ctx.program.days.find(d => !done.has(d.id) && (d.week > ctx.currentWeek || (d.week === ctx.currentWeek && d.weekday >= ctx.todayWeekday))) ?? null;
 }
 
+const TOPICS: [RegExp, string][] = [
+  [/\brpe\b|intensiteit|intensity|how hard should|hoe zwaar moet/, 'coach.k.rpe'],
+  [/zone ?2|rustige cardio|easy cardio|hartslag|heart rate/, 'coach.k.zone2'],
+  [/deload/, 'coach.k.deload'],
+  [/(warm.?up|opwarm)/, 'coach.k.warmup'],
+  [/(spierpijn|sore|doms|stijf|stiff)/, 'coach.k.doms'],
+  [/(slaap|sleep)/, 'coach.k.sleep'],
+  [/(eiwit|protein|voeding|nutrition|diet|dieet|calorie|eten|food)/, 'coach.k.nutrition'],
+  [/(rustdag|rest day|vrije dag|day off)/, 'coach.k.restday'],
+  [/(rusttijd|rest time|rest between|pauze tussen|hoe lang rust|how long.*rest)/, 'coach.k.rest'],
+  [/(overload|progressie|progression|zwaarder gewicht|gewicht verhogen|increase (the )?weight|wanneer.*zwaarder)/, 'coach.k.overload'],
+  [/(hoeveel sets|how many sets|hoeveel herhalingen|how many reps|rep range)/, 'coach.k.reps'],
+  [/(boks|boxing|kickboks|mma|voetbal|football|mijn sport|my sport|andere sport|other sport)/, 'coach.k.sport'],
+  [/(afvallen|vet verliezen|lose (fat|weight)|fat loss|weight loss)/, 'coach.k.fatloss'],
+  [/(spier(massa)? opbouwen|build muscle|muscle growth|spiergroei|hypertrof)/, 'coach.k.muscle'],
+];
+
 export function coachRespond(text: string, ctx: CoachContext): CoachReply {
   const t = text.toLowerCase();
   const sim = true;
@@ -64,6 +81,18 @@ export function coachRespond(text: string, ctx: CoachContext): CoachReply {
     return { notes: [{ key: 'coach.replace', params: { from: ex.id, to: a.id, others: alts.slice(1).map(x => x.exercise.id).join(',') } }],
       proposal: { actions: [{ type: 'replace', exerciseId: ex.id, withId: a.id }], reasons: [{ key: 'coach.replace_why' }], summary: { key: 'coach.replace_summary', params: { from: ex.id, to: a.id } } }, simulated: sim };
   }
+  // Cardio: more / less
+  if (/(cardio|conditie|uithoudingsvermogen|endurance|hardlop|rennen|fietsen|running|cycling)/.test(t)) {
+    const less = /(minder|less|geen|remove|weg|stop|niet meer|fewer)/.test(t);
+    const more = /(meer|more|extra|add|toevoeg|vaker|increase|erbij)/.test(t);
+    if (less || more) {
+      const level = less ? 'less' : 'more';
+      return { notes: [{ key: `coach.cardio_${level}` }], proposal: { actions: [{ type: 'cardio', level }], reasons: [{ key: `coach.cardio_${level}_why` }], summary: { key: `coach.cardio_${level}_summary` } }, simulated: sim };
+    }
+  }
+  // Knowledge: explain training concepts
+  const topic = TOPICS.find(([re]) => re.test(t));
+  if (topic) return { notes: [{ key: topic[1], params: { sport: ctx.profile.sports?.find(s => s.main)?.sport ?? ctx.profile.sports?.[0]?.sport ?? 'other' } }], simulated: sim };
   // Why this exercise
   if (/(why|waarom)/.test(t)) {
     const ex = findExercise(t, ctx);

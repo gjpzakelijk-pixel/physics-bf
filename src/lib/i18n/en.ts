@@ -85,7 +85,7 @@ export const en = {
   'ex.blocked': 'Not available for you', 'lib.search': 'Search exercises', 'lib.all': 'All',
 
   // ── Workout mode
-  'wo.exercise': 'Exercise {a} / {b}', 'wo.set': 'Set {a} of {b}', 'wo.target': 'Target {r} reps', 'wo.target_sec': 'Target {r} sec',
+  'wo.exercise': 'Exercise {a} / {b}', 'wo.set': 'Set {a} of {b}', 'wo.target': 'Target {r} reps', 'wo.target_sec': 'Target {r} sec', 'wo.target_min': 'Target {r}',
   'wo.prev': 'Last time', 'wo.prev_none': 'First time — pick a weight you can do with good form at RPE {rpe}.', 'wo.suggest': 'Suggested',
   'wo.weight': 'Weight (kg)', 'wo.reps': 'Reps', 'wo.secs': 'Seconds', 'wo.complete_set': 'Complete set', 'wo.rest': 'Rest', 'wo.skip_rest': 'Skip rest',
   'wo.add15': '+15 s', 'wo.skip': 'Skip exercise', 'wo.replace': 'Replace', 'wo.add': 'Add exercise', 'wo.pause': 'Pause', 'wo.resume': 'Resume',
@@ -122,6 +122,10 @@ export const en = {
   'chg.harder': 'Slightly harder: +1 rep on accessories, +0.5 RPE', 'chg.more_reps': '+1 rep on accessory target ranges',
   'chg.focus': 'Extra {muscle} work added (max 2 extra exercises per week)', 'chg.focus_none': 'No safe {muscle} exercise available with your setup',
   'chg.reschedule': 'Missed workout moved to {day}', 'chg.reschedule_clash': 'That day already has a workout', 'chg.replace': '{from} → {to}',
+  'chg.cardio_more': 'Cardio added to upcoming workouts', 'chg.cardio_less': 'Cardio removed from upcoming workouts ({n} blocks)', 'chg.cardio_none': 'No suitable cardio exercise available with your setup',
+  'why.cardio.more': 'You asked for more cardio: every session ends with a conditioning block (intervals or steady cardio).',
+  'why.cardio.less': 'You asked for less cardio: no conditioning blocks in your gym sessions.',
+  'ob.cardio': 'How much cardio do you want?', 'cardio.less': 'Little', 'cardio.normal': 'Normal', 'cardio.more': 'Extra',
   'chg.blocked': '{id} was blocked by your safety settings',
 
   // ── Program rationale
@@ -199,6 +203,27 @@ export const en = {
   'coach.focus_why': '{muscle} becomes a priority muscle; extra sets are spread over the week for recovery.', 'coach.focus_summary': 'Prioritise {muscle}',
   'coach.progress': 'You’ve completed {n} workouts (of {planned} planned so far) and set {prs} personal records with a total volume of {vol} kg. Weight: {w} kg → target {tw} kg.',
   'coach.help': 'I can explain exercises, shorten or ease a workout, add focus to a muscle group, replace exercises, reschedule a missed session or summarise your progress.',
+  'coach.s7': 'I want to do more cardio', 'coach.s8': 'What does RPE mean?',
+  'coach.cardio_more': 'Good plan. I’ll add a cardio block to your upcoming workouts (intervals or steady cardio that fit your equipment and limitations) and keep each session within your time.',
+  'coach.cardio_more_why': 'Extra conditioning improves endurance and recovery between sets. Your main lifts are protected; accessory volume makes room.',
+  'coach.cardio_more_summary': 'Add more cardio to upcoming workouts',
+  'coach.cardio_less': 'Sure. I’ll remove the cardio blocks from your upcoming gym sessions so you can focus on strength.',
+  'coach.cardio_less_why': 'Useful when your sport or daily life already gives you plenty of conditioning.',
+  'coach.cardio_less_summary': 'Remove cardio from upcoming workouts',
+  'coach.k.rpe': 'RPE is how hard a set feels on a scale of 1–10. RPE 8 means you could have done about 2 more good reps, RPE 10 means nothing left. Most of your sets sit at RPE 7–8: hard enough to make progress, with enough in reserve to keep good form and recover.',
+  'coach.k.zone2': 'Easy “zone 2” cardio is a pace where you can still talk in short sentences. It builds your aerobic base and helps recovery without tiring you out for strength work. Intervals (short hard efforts with rest) are better for top-end fitness. A mix of both works best.',
+  'coach.k.deload': 'A deload is a planned lighter week (about 40% less volume, lower intensity). Fatigue builds up over weeks; the deload lets your body absorb the training so you come back stronger. In your program, every 4th week is a deload.',
+  'coach.k.warmup': 'Warm up 5–10 minutes: a few minutes of easy cardio, some mobility for the joints you’ll use, then 1–3 lighter ramp-up sets of your first exercise. It improves performance and lowers injury risk. Your program lists the warm-up for each day.',
+  'coach.k.doms': 'Muscle soreness 1–2 days after training (DOMS) is normal, especially with new exercises. Light movement, sleep and enough protein help. Sharp pain, pain in a joint or pain that gets worse is different: stop that exercise and consult a professional.',
+  'coach.k.sleep': 'Sleep is when you recover and adapt. Aim for 7–9 hours. With poor sleep, keep intensity a bit lower; you can ask me to make the workout easier on those days.',
+  'coach.k.nutrition': 'General guideline (not medical advice): eat enough protein spread over the day (for most active people roughly 1.6–2.2 g per kg bodyweight), plenty of vegetables and enough carbohydrates around training. To lose fat, eat a little less than you burn; to gain muscle, a little more. For personal advice, see a dietitian.',
+  'coach.k.restday': 'Rest days are when your body repairs and gets stronger. Light activity like walking or mobility is fine and even helps. Your program places rest days around your gym and sport sessions so you recover in time.',
+  'coach.k.rest': 'Rest longer between heavy compound sets (2–3 min) so you can keep lifting well, and shorter for smaller exercises (60–90 s). The rest timer in workout mode is set per exercise; you can add 15 seconds whenever you need it.',
+  'coach.k.overload': 'Progressive overload means doing a little more over time. Your app does it conservatively: once you hit the top of the rep range with good recovery and no discomfort, it suggests a small weight increase. If you miss reps, it suggests a bit less. Completing a workout alone never raises the weight.',
+  'coach.k.reps': 'For muscle growth most sets are 6–15 reps close to failure; for strength, heavier sets of 3–6. Around 10–20 hard sets per muscle per week works for most people. Your program sets this automatically from your goal and experience.',
+  'coach.k.sport': 'Your gym program is built around {sport}: gym days are placed away from your hard sport sessions, volume is lowered when your sport week is busy, and you get extra work for the muscles and movements your sport relies on. You can change your sports in Profile.',
+  'coach.k.fatloss': 'Fat loss mainly comes from eating a little less than you burn. Strength training keeps your muscle while you lose fat, and cardio adds to your energy use. Aim for steady progress (about 0.5–1% of bodyweight per week). Ask me for “more cardio” if you want extra conditioning.',
+  'coach.k.muscle': 'Muscle grows from hard sets close to failure, enough weekly volume, gradually heavier weights, enough protein and sleep. Consistency over months matters more than any single workout. Your program handles the training side and adjusts it to your feedback.',
   'coach.premium': 'Unlimited AI adjustments are part of Premium. Free includes {n} per week.',
 
   // ── Progress

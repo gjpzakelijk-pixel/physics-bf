@@ -170,3 +170,27 @@ test('sports: heavy sport load reduces gym volume; restrictions still hard rules
   assert.ok(prog.days.every(d => d.exercises.every(e => getExercise(e.exerciseId)!.pattern !== 'conditioning')), 'no extra conditioning for a runner');
   assert.ok(prog.rationale.some(r => r.key === 'why.sport.volume'));
 });
+
+test('cardio: "more" adds conditioning to every day within time; "less" removes it; restrictions respected', () => {
+  const p = P({ daysPerWeek: 3, cardio: 'more', restrictions: ['no_jumping', 'no_running'] });
+  const prog = assertSafe(p);
+  for (const d of prog.days) assert.ok(d.exercises.some(e => getExercise(e.exerciseId)!.pattern === 'conditioning'), `cardio on ${d.title} w${d.week}`);
+  for (const d of prog.days) for (const e of d.exercises) assert.ok(!['jump_rope', 'interval_run', 'burpee', 'jump_squat'].includes(e.exerciseId));
+  const none = generateProgram(P({ daysPerWeek: 3, cardio: 'less', goals: ['fat_loss'], primaryGoal: 'fat_loss' }), { now: 'x' });
+  assert.ok(none.days.every(d => d.exercises.every(e => getExercise(e.exerciseId)!.pattern !== 'conditioning')));
+});
+
+test('coach: "more cardio" request becomes a cardio proposal that updates the program', () => {
+  const program = generateProgram(base, { now: 'x' });
+  const ctx = { profile: base, program, sessions: [], today: program.days[0], currentWeek: 1, todayWeekday: program.days[0].weekday };
+  const reply = coachRespond('Ik wil meer cardio doen', ctx);
+  assert.equal(reply.proposal?.actions[0].type, 'cardio');
+  const { program: p2, profile } = applyActions(program, base, reply.proposal!.actions, [], 1, { key: 'x' });
+  assert.equal(profile.cardio, 'more');
+  assert.ok(p2.days.every(d => d.exercises.some(e => getExercise(e.exerciseId)!.pattern === 'conditioning')));
+  assert.ok(p2.days.filter(d => !d.deload).every(d => d.estMinutes <= base.minutesPerWorkout + 8), 'stays within time');
+  const less = applyActions(p2, profile, [{ type: 'cardio', level: 'less' }], [], 1, { key: 'x' });
+  assert.ok(less.program.days.every(d => d.exercises.every(e => getExercise(e.exerciseId)!.pattern !== 'conditioning')));
+  assert.equal(coachRespond('wat betekent RPE?', ctx).notes[0].key, 'coach.k.rpe');
+  assert.equal(coachRespond('how much protein should I eat', ctx).notes[0].key, 'coach.k.nutrition');
+});

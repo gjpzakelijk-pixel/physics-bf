@@ -20,7 +20,7 @@ export function ExerciseInfo({ ex, rx, showPref = true, onPickAlt }: { ex: Exerc
       <ExerciseDemo exercise={ex} />
       {rx && (
         <div className="grid grid-cols-3 gap-2 text-center">
-          {[[t('common.sets'), rx.sets], [rx.timed ? t('common.sec') : t('common.reps'), `${rx.repsMin}–${rx.repsMax}`], [t('common.rest'), `${rx.restSec}s`]].map(([l, v]) => (
+          {[[t('common.sets'), rx.sets], [rx.timed ? (rx.repsMin >= 120 ? t('common.min') : t('common.sec')) : t('common.reps'), rx.timed && rx.repsMin >= 120 ? `${Math.round(rx.repsMin / 60)}–${Math.round(rx.repsMax / 60)}` : `${rx.repsMin}–${rx.repsMax}`], [t('common.rest'), `${rx.restSec}s`]].map(([l, v]) => (
             <div key={String(l)} className="rounded-2xl bg-graphite py-3"><div className="font-display text-2xl font-bold">{v}</div><div className="text-[11px] text-mute uppercase tracking-wider">{l}</div></div>
           ))}
           <div className="col-span-3 text-[12px] text-mute">{t('ex.rpe', { v: rx.rpe })} · {t('ex.rpe_help')}</div>

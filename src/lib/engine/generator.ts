@@ -180,12 +180,24 @@ export function dose(ex: Exercise, role: Slot['role'], style: Style, p: Profile)
   return d;
 }
 
-const TIMED = new Set(['plank', 'side_plank', 'farmer_carry', 'kb_carry_march', 'interval_run', 'mountain_climber']);
-function timedDose(id: string, d: Dose): Dose {
+export const TIMED = new Set(['plank', 'side_plank', 'farmer_carry', 'kb_carry_march', 'interval_run', 'mountain_climber',
+  'bike_intervals', 'rower_intervals', 'brisk_walk', 'jump_rope', 'shadow_boxing']);
+/** Work given in seconds instead of reps (holds, carries and cardio). */
+export function timedDose(id: string, d: Dose): Dose {
   if (!TIMED.has(id)) return d;
-  if (id === 'interval_run') return { ...d, repsMin: 30, repsMax: 45, restSec: 90 };
-  return { ...d, repsMin: 25, repsMax: 45, restSec: Math.min(d.restSec, 60) };
+  switch (id) {
+    case 'interval_run': return { ...d, sets: 6, repsMin: 30, repsMax: 45, restSec: 90 };
+    case 'bike_intervals': case 'rower_intervals': return { ...d, sets: 6, repsMin: 30, repsMax: 45, restSec: 75, rpe: Math.min(d.rpe, 8) };
+    case 'brisk_walk': return { ...d, sets: 1, repsMin: 600, repsMax: 1200, restSec: 0, rpe: 5 };   // 10–20 min easy (zone 2)
+    case 'jump_rope': return { ...d, sets: 4, repsMin: 60, repsMax: 90, restSec: 45 };
+    case 'shadow_boxing': return { ...d, sets: 3, repsMin: 120, repsMax: 180, restSec: 60 };   // boxing-style rounds
+    case 'mountain_climber': return { ...d, sets: 5, repsMin: 30, repsMax: 40, restSec: 30 };
+    default: return { ...d, repsMin: 25, repsMax: 45, restSec: Math.min(d.restSec, 60) };
+  }
 }
+export const isCardio = (id: string) => getExercise(id)?.pattern === 'conditioning';
+/** Prefer real cardio blocks (timed: bike/rower/walk/rope/shadow boxing/intervals) over rep-based jumps. */
+export const cardioPool = (pool: Exercise[]) => { const c = pool.filter(e => e.pattern === 'conditioning' && TIMED.has(e.id)); return c.length ? c : pool; };
 
 // ───────────────────────── duration ─────────────────────────
 export function estimateMinutes(exs: Prescription[], warmupMin = 7, cooldownMin = 4): number {
@@ -244,10 +256,13 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
     // Sport-specific support work (e.g. anti-rotation core and pulling for boxers).
     if (main) { const pats = SPORTS[main.sport].patterns; slots.push(S('accessory', [pats[i % pats.length], ...pats])); }
     // The sport already provides conditioning when practised regularly — no extra finishers then.
-    if (conditioningGoal && style !== 'strength' && stress < 1.5) slots.push(S('accessory', ['conditioning', 'carry']));
+    const cardioPref = p.cardio ?? 'normal';
+    if (cardioPref === 'more') slots.push(S('accessory', ['conditioning']));
+    else if (cardioPref === 'normal' && conditioningGoal && style !== 'strength' && stress < 1.5) slots.push(S('accessory', ['conditioning', 'carry']));
 
     for (const slot of slots) {
-      const ex = pickForSlot(slot, pool, p, used, usedWeek, seed + i);
+      const src = p.cardio === 'more' && slot.patterns.length === 1 && slot.patterns[0] === 'conditioning' ? cardioPool(pool) : pool;
+      const ex = pickForSlot(slot, src, p, used, usedWeek, seed + i);
       if (!ex) continue;
       used.add(ex.id);
       usedWeek.set(ex.id, (usedWeek.get(ex.id) ?? 0) + 1);
@@ -256,6 +271,7 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
       exs.push({ exerciseId: ex.id, sets: Math.min(caps.maxSetsPerExercise, d.sets + (priority && slot.role !== 'main' ? 1 : 0)),
         repsMin: d.repsMin, repsMax: d.repsMax, restSec: d.restSec, rpe: d.rpe, timed: TIMED.has(ex.id) || undefined, priority: priority || undefined });
     }
+    if (p.cardio === 'more') exs.forEach(e => { if (isCardio(e.exerciseId)) e.sets = Math.max(e.sets, TIMED.has(e.exerciseId) ? e.sets : 3); });
     // Very restricted profiles: fill with any remaining safe exercise rather than leaving a near-empty day.
     if (exs.length < 3) {
       limited = true;
@@ -267,7 +283,7 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
         exs.push({ exerciseId: ex.id, sets: d.sets, repsMin: d.repsMin, repsMax: d.repsMax, restSec: d.restSec, rpe: d.rpe, timed: TIMED.has(ex.id) || undefined });
       }
     }
-    fitToTime(exs, p.minutesPerWorkout);
+    fitToTime(exs, p.minutesPerWorkout, p.cardio === 'more' ? (e => isCardio(e.exerciseId)) : undefined);
     return {
       weekday: weekdays[i], title: tpl.title, focus: tpl.focus,
       warmup: warmupFor(tpl.focus, style), exercises: exs, cooldown: cooldownFor(tpl.focus),
@@ -276,7 +292,9 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
   });
 
   if (limited) rationale.push({ key: 'why.limited' });
-  if (stress >= 1.5 && conditioningGoal) rationale.push({ key: 'why.sport.conditioning' });
+  if (p.cardio === 'more') rationale.push({ key: 'why.cardio.more' });
+  else if (p.cardio === 'less') rationale.push({ key: 'why.cardio.less' });
+  else if (stress >= 1.5 && conditioningGoal) rationale.push({ key: 'why.sport.conditioning' });
   // Recovery budget: lots of sport → less gym volume, so the user arrives fresh at sport sessions.
   if (stress >= 2.5) {
     base.forEach(d => d.exercises.forEach((e, i) => { if (i >= 2 && e.sets > 2) e.sets--; if (stress >= 4 && i < 2 && e.sets > 3) e.sets--; e.rpe = Math.max(6, e.rpe - 0.5); }));
@@ -311,13 +329,15 @@ function progressWeek(e: Prescription, w: number, deload: boolean, p: Profile): 
   return { ...e, rpe: Math.min(maxRpe, e.rpe + step * 0.5) };
 }
 
-function fitToTime(exs: Prescription[], budget: number) {
-  // Trim: reduce accessory sets, then drop the last non-main exercise.
+export function fitToTime(exs: Prescription[], budget: number, protect: (e: Prescription) => boolean = () => false) {
+  // Trim: reduce accessory sets, then drop the last non-main, non-protected exercise.
   let guard = 40;
   while (estimateMinutes(exs) > budget && guard-- > 0) {
-    const reducible = [...exs].reverse().find((e, idx) => e.sets > 2 && idx < exs.length - 2);
+    const reducible = [...exs].reverse().find((e, idx) => e.sets > 2 && idx < exs.length - 2 && !protect(e));
     if (reducible) { reducible.sets -= 1; continue; }
-    if (exs.length > 3) { exs.pop(); continue; }
+    let drop = -1;
+    for (let i = exs.length - 1; i >= 2; i--) if (!protect(exs[i])) { drop = i; break; }
+    if (exs.length > 3 && drop >= 0) { exs.splice(drop, 1); continue; }
     const any = [...exs].reverse().find(e => e.sets > 1);
     if (any) { any.sets -= 1; continue; }
     break;

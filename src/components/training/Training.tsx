@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { EXERCISES, getExercise } from '@/lib/engine/exercises';
 import { checkExercise } from '@/lib/engine/safety';
+import { fmtWork } from '@/lib/format';
 import { sportsOnDay } from '@/lib/engine/sports';
 import type { Exercise, Muscle, Prescription, WorkoutDay } from '@/lib/engine/types';
 import { noteText } from '@/lib/i18n';
@@ -68,7 +69,7 @@ export function Training({ onStartDay }: { onStartDay: (d: WorkoutDay) => void }
                             <span className="block text-[12px] text-mute">{ex.primary.map(m => t(`m.${m}`)).join(', ')}</span>
                           </span>
                           <span className="text-right">
-                            <span className="block font-display text-lg font-bold tabular-nums">{e.sets}×{e.repsMin}–{e.repsMax}{e.timed ? 's' : ''}</span>
+                            <span className="block font-display text-lg font-bold tabular-nums">{fmtWork(e)}</span>
                             <span className="block text-[11px] text-mute">RPE {e.rpe} · {e.restSec}s</span>
                           </span>
                         </button>

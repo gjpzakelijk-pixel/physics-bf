@@ -128,6 +128,9 @@ export function Onboarding({ onDone, initial, onCancel }: { onDone: () => void; 
               <div><Eyebrow className="mb-3">{t('ob.minutes')}</Eyebrow>
                 <Segmented value={p.minutesPerWorkout} onChange={v => set('minutesPerWorkout', v)} options={[30, 45, 60, 75, 90].map(v => ({ value: v, label: `${v}` }))} />
               </div>
+              <div><Eyebrow className="mb-3">{t('ob.cardio')}</Eyebrow>
+                <Segmented value={p.cardio ?? 'normal'} onChange={v => set('cardio', v)} options={(['less', 'normal', 'more'] as const).map(v => ({ value: v, label: t(`cardio.${v}`) }))} />
+              </div>
               <div><Eyebrow className="mb-3">{t('ob.location')}</Eyebrow>
                 <div className="grid grid-cols-2 gap-2">{(['commercial_gym', 'home_gym', 'home_none', 'outdoor'] as Location[]).map(l => (
                   <Option key={l} active={p.location === l} onClick={() => setP(prev => ({ ...prev, location: l, equipment: l === 'home_none' ? ['bodyweight'] : l === 'outdoor' ? prev.equipment.filter(e => ['bands', 'pullup_bar', 'bodyweight'].includes(e)) : prev.equipment }))} title={t(`loc.${l}`)} />

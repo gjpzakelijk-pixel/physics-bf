@@ -1,7 +1,7 @@
 // Adaptive trainer: turns feedback and explicit requests into *proposed* program changes.
 // Every proposal is explainable (Note[]) and is applied only after the user confirms.
 import { getExercise } from './exercises';
-import { estimateMinutes, pickForSlot, dose, chooseStyle } from './generator';
+import { estimateMinutes, pickForSlot, dose, chooseStyle, timedDose, TIMED, fitToTime, isCardio, cardioPool } from './generator';
 import { allowedExercises, isAllowed, volumeCaps } from './safety';
 import type { Muscle, Note, Pattern, Prescription, Profile, Program, Session, Weekday, WorkoutDay } from './types';
 
@@ -13,7 +13,8 @@ export type CoachAction =
   | { type: 'reschedule'; missedDayId: string; toWeekday: Weekday }
   | { type: 'replace'; dayId?: string; exerciseId: string; withId: string }
   | { type: 'reduce_volume' }
-  | { type: 'increase_reps' };
+  | { type: 'increase_reps' }
+  | { type: 'cardio'; level: 'more' | 'less' };
 
 export interface Proposal { actions: CoachAction[]; reasons: Note[]; summary: Note }
 
@@ -131,6 +132,35 @@ export function applyActions(prog: Program, p: Profile, actions: CoachAction[], 
         missed.weekday = a.toWeekday;
         next.days.sort((x, y) => x.week - y.week || x.weekday - y.weekday);
         changes.push({ key: 'chg.reschedule', params: { day: a.toWeekday } });
+        break;
+      }
+      case 'cardio': {
+        profile.cardio = a.level;
+        if (a.level === 'less') {
+          let removed = 0;
+          future.forEach(d => { const before = d.exercises.length; d.exercises = d.exercises.filter(e => !isCardio(e.exerciseId)); removed += before - d.exercises.length; d.estMinutes = estimateMinutes(d.exercises); });
+          changes.push({ key: 'chg.cardio_less', params: { n: removed } });
+          break;
+        }
+        const pool = cardioPool(allowedExercises(profile));
+        const usedWeek = new Map<string, number>();
+        let added = 0;
+        future.forEach((d, i) => {
+          const existing = d.exercises.filter(e => isCardio(e.exerciseId));
+          if (existing.length) existing.forEach(e => { if (!TIMED.has(e.exerciseId) || e.sets > 1) e.sets = Math.min(e.sets + 1, 8); else { e.repsMin = Math.min(e.repsMin + 300, 1800); e.repsMax = Math.min(e.repsMax + 300, 2400); } });
+          else {
+            const used = new Set(d.exercises.map(e => e.exerciseId));
+            const ex = pickForSlot({ role: 'accessory', patterns: ['conditioning'] }, pool, profile, used, usedWeek, next.seed + i);
+            if (!ex) return;
+            usedWeek.set(ex.id, (usedWeek.get(ex.id) ?? 0) + 1);
+            const ds = timedDose(ex.id, dose(ex, 'accessory', chooseStyle(profile), profile));
+            d.exercises.push({ exerciseId: ex.id, sets: ds.sets, repsMin: ds.repsMin, repsMax: ds.repsMax, restSec: ds.restSec, rpe: ds.rpe, timed: TIMED.has(ex.id) || undefined });
+            added++;
+          }
+          fitToTime(d.exercises, profile.minutesPerWorkout, e => isCardio(e.exerciseId));
+          d.estMinutes = estimateMinutes(d.exercises);
+        });
+        changes.push({ key: added || future.length ? 'chg.cardio_more' : 'chg.cardio_none', params: { n: added } });
         break;
       }
       case 'replace': {

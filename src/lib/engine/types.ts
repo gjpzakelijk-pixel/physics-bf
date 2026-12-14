@@ -69,7 +69,7 @@ export interface DemoSpec {
 export type PoseKey =
   | 'press_flat' | 'press_overhead' | 'row' | 'pulldown' | 'pullup' | 'squat' | 'hinge'
   | 'lunge' | 'curl' | 'triceps' | 'raise' | 'plank' | 'crunch' | 'calf' | 'pushup'
-  | 'carry' | 'bridge' | 'legext' | 'legcurl' | 'jump' | 'dip' | 'fly';
+  | 'carry' | 'bridge' | 'legext' | 'legcurl' | 'jump' | 'dip' | 'fly' | 'punch' | 'bike';
 
 export interface Profile {
   name: string;
@@ -91,7 +91,8 @@ export interface Profile {
   preferences: Record<string, Preference>; // exerciseId -> preference
   restrictions: Restriction[];
   restrictionNotes: string;
-  sports?: SportCommitment[];      // other sports / main sport (optional, older profiles have none)
+  sports?: SportCommitment[];
+  cardio?: 'less' | 'normal' | 'more'; // how much conditioning work the user wants in the gym program      // other sports / main sport (optional, older profiles have none)
   excludedExercises: string[];      // explicit "cannot perform"
   locale: 'en' | 'nl';
   units: 'metric';

@@ -31,6 +31,7 @@ export const ProfileSchema = z.object({
     sport: z.enum(['boxing', 'kickboxing', 'mma', 'football', 'running', 'cycling', 'swimming', 'tennis', 'padel', 'basketball', 'hockey', 'other']),
     days: z.array(weekday).max(7), intensity: z.enum(['light', 'moderate', 'hard']), main: z.boolean().optional(),
   })).max(6).optional(),
+  cardio: z.enum(['less', 'normal', 'more']).optional(),
   excludedExercises: z.array(exId),
   locale: z.enum(['en', 'nl']),
   units: z.literal('metric'),
@@ -45,4 +46,5 @@ export const CoachActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('replace'), dayId: z.string().optional(), exerciseId: exId, withId: exId }),
   z.object({ type: z.literal('reduce_volume') }),
   z.object({ type: z.literal('increase_reps') }),
+  z.object({ type: z.literal('cardio'), level: z.enum(['more', 'less']) }),
 ]);

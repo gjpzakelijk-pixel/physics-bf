@@ -42,7 +42,7 @@ export function Coach() {
     }
   };
 
-  const suggestions = ['coach.s1', 'coach.s2', 'coach.s3', 'coach.s4', 'coach.s5', 'coach.s6'];
+  const suggestions = ['coach.s7', 'coach.s1', 'coach.s2', 'coach.s3', 'coach.s4', 'coach.s5', 'coach.s6', 'coach.s8'];
   const lastMode = [...msgs].reverse().find(m => m.mode)?.mode;
 
   return (

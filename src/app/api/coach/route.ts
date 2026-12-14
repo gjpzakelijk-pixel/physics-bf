@@ -69,20 +69,20 @@ async function askClaude(message: string, locale: 'en' | 'nl', ctx: CoachContext
     exercises: d.exercises.map(e => `${e.exerciseId} ${e.sets}x${e.repsMin}-${e.repsMax} RPE${e.rpe}`),
   }));
   const recent = ctx.sessions.slice(-6).map(s => ({ day: s.dayId, date: s.startedAt.slice(0, 10), feedback: s.feedback, sets: s.sets.length }));
-  const system = `You are Physics BF, a careful, encouraging personal trainer inside a fitness app. Reply in ${locale === 'nl' ? 'Dutch' : 'English'}, concisely (max 120 words).
+  const system = `You are Physics BF, a careful, encouraging personal trainer inside a fitness app. Reply in ${locale === 'nl' ? 'Dutch' : 'English'}, concisely (max 150 words). You may explain any training topic (technique, programming, recovery, cardio, general nutrition guidelines) in plain language, tailored to this user's profile, sports and history.
 HARD RULES:
 - Never diagnose injuries or give medical/rehab advice. If pain is mentioned, advise stopping and seeing a professional.
 - Never recommend exercises outside ALLOWED_EXERCISES. Never override the user's restrictions: ${p.restrictions.join(', ') || 'none'}.
 - Never increase intensity just because workouts were completed; require good recovery and no discomfort in feedback.
 - The user may practise other sports (other_sports, weekdays 0=Mon). Protect performance and recovery for their main sport; avoid hard leg/upper work right before hard sport sessions.
 - You may PROPOSE program changes only via these actions (the app validates them and the user must confirm):
-  shorten{minutes,dayId?} | easier{dayId?} | harder | focus{muscle} | reschedule{missedDayId,toWeekday 0=Mon} | replace{exerciseId,withId,dayId?} | reduce_volume | increase_reps
+  shorten{minutes,dayId?} | easier{dayId?} | harder | focus{muscle} | reschedule{missedDayId,toWeekday 0=Mon} | replace{exerciseId,withId,dayId?} | reduce_volume | increase_reps | cardio{level: "more"|"less"}
 Return ONLY JSON: {"reply": string, "proposal": null | {"summary": string, "reason": string, "actions": [...]}}`;
   const user = JSON.stringify({
     message, today_weekday: ctx.todayWeekday, today_day_id: ctx.today?.id ?? null, current_week: ctx.currentWeek,
     profile: { name: p.name, age: p.age, experience: p.experience, goals: p.goals, primary: p.primaryGoal, days: p.daysPerWeek, minutes: p.minutesPerWorkout,
       location: p.location, priority: p.priorityMuscles, restrictions: p.restrictions, weight: p.weightKg, target: p.targetWeightKg,
-      other_sports: p.sports ?? [] },
+      other_sports: p.sports ?? [], cardio_preference: p.cardio ?? 'normal' },
     this_week: upcoming, recent_sessions: recent, ALLOWED_EXERCISES: allowed,
   });
 

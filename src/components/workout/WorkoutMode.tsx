@@ -5,6 +5,7 @@ import { lastPerformance, suggest, sessionVolume } from '@/lib/engine/progressio
 import { isAllowed } from '@/lib/engine/safety';
 import type { Exercise, Feedback, Prescription, ReplaceReason, Session } from '@/lib/engine/types';
 import { noteText } from '@/lib/i18n';
+import { fmtRange } from '@/lib/format';
 import { fmtDuration } from '@/lib/dates';
 import { useApp } from '@/lib/store/app-store';
 import { AnimatePresence, motion } from '@/ui/motion';
@@ -167,7 +168,7 @@ export function WorkoutMode({ sessionId, onClose }: { sessionId: string; onClose
           <div className="mt-5 rounded-[24px] bg-coal border border-line p-5">
             <div className="flex items-baseline justify-between">
               <div className="font-display uppercase text-2xl font-bold">{t('wo.set', { a: Math.min(doneCount + 1, ex.sets), b: ex.sets })}</div>
-              <div className="text-[13px] text-lime font-semibold">{t(ex.timed ? 'wo.target_sec' : 'wo.target', { r: `${ex.repsMin}–${ex.repsMax}` })} · RPE {ex.rpe}</div>
+              <div className="text-[13px] text-lime font-semibold">{ex.timed && ex.repsMin >= 120 ? t('wo.target_min', { r: fmtRange(ex.repsMin, ex.repsMax, true) }) : t(ex.timed ? 'wo.target_sec' : 'wo.target', { r: `${ex.repsMin}–${ex.repsMax}` })} · RPE {ex.rpe}</div>
             </div>
             <div className="mt-2 text-[12px] text-mute">
               {prev ? <>{t('wo.prev')}: {prev.sets.map(s => `${s.kg}×${s.reps}`).join(' · ')}</> : t('wo.prev_none', { rpe: ex.rpe })}
@@ -176,7 +177,7 @@ export function WorkoutMode({ sessionId, onClose }: { sessionId: string; onClose
 
             <div className="grid grid-cols-1 gap-4 mt-5">
               <div className="flex items-center justify-between"><span className="text-[13px] text-mute">{t('wo.weight')}</span><Stepper value={kg} onChange={setKg} min={0} max={500} step={exDef.equipment.includes('barbell') ? 2.5 : 1} /></div>
-              <div className="flex items-center justify-between"><span className="text-[13px] text-mute">{ex.timed ? t('wo.secs') : t('wo.reps')}</span><Stepper value={reps} onChange={setReps} min={0} max={ex.timed ? 300 : 100} step={ex.timed ? 5 : 1} /></div>
+              <div className="flex items-center justify-between"><span className="text-[13px] text-mute">{ex.timed ? t('wo.secs') : t('wo.reps')}</span><Stepper value={reps} onChange={setReps} min={0} max={ex.timed ? 3600 : 100} step={ex.timed ? (ex.repsMin >= 120 ? 60 : 5) : 1} /></div>
             </div>
 
             <div className="flex gap-1.5 mt-5">{Array.from({ length: ex.sets }, (_, i) => {
