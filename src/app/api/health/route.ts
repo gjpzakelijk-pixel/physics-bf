@@ -1,6 +1,6 @@
 // Diagnostics for setup problems. Never returns secret values — only whether they look valid.
 import { NextResponse } from 'next/server';
-import { SUPABASE_ANON_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/config';
+import { ANON_KEY_WAS_DIRTY, SUPABASE_ANON_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/config';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +23,7 @@ export async function GET() {
       configured: supabaseConfigured,
       urlValid, urlHost,
       anonKeyStart: SUPABASE_ANON_KEY.slice(0, 18), anonKeyLength: SUPABASE_ANON_KEY.length,
-      anonKeyHasBadCharacters: nonAscii(SUPABASE_ANON_KEY), anonKeyLooksTruncated: /…|\.\.\.$/.test(SUPABASE_ANON_KEY),
+      anonKeyHadBadCharacters: ANON_KEY_WAS_DIRTY, anonKeyLooksTruncated: ANON_KEY_WAS_DIRTY || SUPABASE_ANON_KEY.length < 40,
       authCheckStatus: authStatus,               // 200 = URL + key accepted by Supabase
       secretKeySet: secret.length > 0, secretKeyLooksValid: /^(sb_secret_|eyJ)/.test(secret) && !nonAscii(secret),
     },
