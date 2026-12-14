@@ -1,5 +1,6 @@
 import type { CoachAction, Proposal } from '../engine/adapt';
 import type { Measurement, Program, Profile, Session } from '../engine/types';
+import type { TestResult } from '../engine/performance/tests';
 
 export type Plan = 'free' | 'premium';
 
@@ -13,6 +14,8 @@ export interface AppState {
   measurements: Measurement[];
   photos: Photo[];
   recommendations: Recommendation[];
+  /** Athletic test results and readiness check-ins (Sports Performance) */
+  tests: TestResult[];
   plan: Plan;
   /** ids of sessions that were inserted as development seed data (never mixed up with real data) */
   seedSessionIds: string[];
@@ -21,7 +24,7 @@ export interface AppState {
 }
 
 export const emptyState = (): AppState => ({
-  profile: null, program: null, sessions: [], measurements: [], photos: [], recommendations: [], plan: 'free',
+  profile: null, program: null, sessions: [], measurements: [], photos: [], recommendations: [], tests: [], plan: 'free',
   seedSessionIds: [], pendingAdapt: null, aiUsage: { week: '', count: 0 },
 });
 
@@ -36,6 +39,8 @@ export interface Repository {
   saveMeasurement(m: Measurement): Promise<void>;
   savePhoto(dataUrl: string): Promise<Photo>;
   saveRecommendation(r: Recommendation): Promise<void>;
+  saveTest(r: TestResult): Promise<void>;
+  deleteTest(id: string): Promise<void>;
   saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>): Promise<void>;
   exportAll(state: AppState): Promise<Blob>;
   /** Replace all stored data with an imported snapshot (used to move data between devices/addresses). */

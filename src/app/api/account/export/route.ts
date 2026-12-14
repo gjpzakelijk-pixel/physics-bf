@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase/server';
 
 const TABLES = ['users', 'user_profiles', 'fitness_goals', 'exercise_preferences', 'physical_restrictions', 'workout_programs', 'workout_days',
-  'workout_exercises', 'workout_sessions', 'completed_sets', 'personal_records', 'progress_measurements', 'ai_recommendations', 'user_feedback'] as const;
+  'workout_exercises', 'workout_sessions', 'completed_sets', 'personal_records', 'progress_measurements', 'ai_recommendations', 'user_feedback', 'performance_results'] as const;
 
 export async function GET() {
   const sb = await supabaseServer();

@@ -159,9 +159,34 @@ export function DemoSVG({ def, k, className, label }: { def: PoseDef; k: number;
   );
 }
 
-export function ExerciseDemo({ exercise, compact, className }: { exercise: Exercise; compact?: boolean; className?: string }) {
+export function ExerciseDemo(props: { exercise: Exercise; compact?: boolean; className?: string }) {
+  if (props.exercise.demo.pose === 'none') return <DemoPlaceholder {...props} />;
+  return <AnimatedDemo {...props} />;
+}
+
+/** Shown when no verified animation exists yet: honest placeholder with start/end positions from the instructions. */
+function DemoPlaceholder({ exercise, compact, className }: { exercise: Exercise; compact?: boolean; className?: string }) {
+  const { t, locale } = useApp();
+  const steps = exercise.instructions[locale];
+  return (
+    <div className={cx('relative rounded-[22px] overflow-hidden bg-[radial-gradient(120%_90%_at_50%_10%,#0e1820_0%,#0d0d0d_55%)] border border-line p-5', compact ? 'min-h-44' : 'min-h-64', className)}>
+      <div className="flex items-center gap-3">
+        <svg viewBox="0 0 48 48" className="size-12 shrink-0" aria-hidden><circle cx="24" cy="24" r="22" fill="none" stroke="#8ED1FC" strokeOpacity=".35" strokeDasharray="4 4" /><circle cx="24" cy="15" r="4" fill="#8ED1FC" fillOpacity=".7" /><path d="M24 20v12M24 32l-6 9M24 32l6 9M24 23l-8 6M24 23l8 6" stroke="#8ED1FC" strokeOpacity=".7" strokeWidth="2.5" strokeLinecap="round" fill="none" /></svg>
+        <div><div className="font-display uppercase font-bold text-lg leading-tight">{t('ex.no_anim')}</div><div className="text-[12px] text-white/60">{t('ex.no_anim_sub')}</div></div>
+      </div>
+      {!compact && steps.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 mt-4 text-[12.5px]">
+          <div className="rounded-2xl bg-white/[0.04] p-3"><div className="text-[10.5px] uppercase tracking-wider text-lime mb-1">{t('ex.start_pos')}</div><p className="text-white/80">{steps[0]}</p></div>
+          <div className="rounded-2xl bg-white/[0.04] p-3"><div className="text-[10.5px] uppercase tracking-wider text-lime mb-1">{t('ex.end_pos')}</div><p className="text-white/80">{steps[steps.length - 1]}</p></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AnimatedDemo({ exercise, compact, className }: { exercise: Exercise; compact?: boolean; className?: string }) {
   const { t } = useApp();
-  const def = useMemo(() => withProp(POSES[exercise.demo.pose], exercise), [exercise]);
+  const def = useMemo(() => withProp(POSES[exercise.demo.pose as Exclude<typeof exercise.demo.pose, 'none'>], exercise), [exercise]);
   const [playing, setPlaying] = useState(() => typeof window === 'undefined' || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [k, setK] = useState(0);
   const phase = useRef(0), last = useRef<number | null>(null);

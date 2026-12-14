@@ -14,7 +14,7 @@ import { SharkLogo } from '@/ui/SharkLogo';
 import { PREF_ICONS } from '../exercise/ExerciseDetail';
 
 const GOALS: Goal[] = ['fat_loss', 'muscle', 'recomp', 'strength', 'weight_gain', 'endurance', 'athletic', 'mobility', 'maintain'];
-const EQUIP: Equipment[] = ['dumbbells', 'barbell', 'cables', 'machines', 'kettlebells', 'bands', 'pullup_bar', 'medball', 'plyo_box', 'agility_ladder', 'heavy_bag', 'bodyweight'];
+const EQUIP: Equipment[] = ['dumbbells', 'barbell', 'cables', 'machines', 'kettlebells', 'bands', 'pullup_bar', 'medball', 'plyo_box', 'agility_ladder', 'heavy_bag', 'trap_bar', 'cones', 'jump_rope', 'bike', 'rower', 'treadmill', 'airbike', 'skierg', 'sled', 'balance', 'tennis_ball', 'reaction_lights', 'bodyweight'];
 const MUSCLES: Muscle[] = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms', 'abs', 'quads', 'hamstrings', 'glutes', 'calves'];
 const RESTR: Restriction[] = ['no_overhead', 'no_spinal_loading', 'no_deep_knee_flexion', 'no_jumping', 'no_wrist_loading', 'no_hip_hinge_loaded', 'no_running', 'no_grip_heavy', 'no_lying_flat'];
 const DAYS: Weekday[] = [0, 1, 2, 3, 4, 5, 6];
@@ -150,7 +150,7 @@ export function Onboarding({ onDone, initial, onCancel }: { onDone: () => void; 
           {step === 4 && <Step title={t('ob.equipment.title')} sub={t('ob.equipment.sub')}>
             <div className="grid grid-cols-2 gap-2">
               {EQUIP.map(e => {
-                const all = p.location === 'commercial_gym' && !['agility_ladder', 'heavy_bag'].includes(e);
+                const all = p.location === 'commercial_gym' && ['dumbbells', 'barbell', 'cables', 'machines', 'pullup_bar', 'bench', 'kettlebells', 'bands', 'medball', 'plyo_box', 'trap_bar', 'treadmill', 'bike', 'rower', 'bodyweight'].includes(e);
                 const on = all || p.equipment.includes(e);
                 return <Option key={e} active={on} disabled={all} onClick={() => set('equipment', on ? p.equipment.filter(x => x !== e) : [...p.equipment, e])} title={t(`eq.${e}`)} />;
               })}
@@ -213,7 +213,7 @@ function SportsPicker({ value, onChange }: { value: SportCommitment[]; onChange:
   return (
     <div>
       <Eyebrow className="mb-3">{t('ob.sports.pick')}</Eyebrow>
-      <div className="flex flex-wrap gap-2">{SPORT_IDS.map(id => <Chip key={id} active={value.some(s => s.sport === id)} onClick={() => toggle(id)}>{t(`sport.${id}`)}</Chip>)}</div>
+      <div className="flex flex-wrap gap-2">{[...new Set([...SPORT_IDS.filter(id => ['boxing', 'kickboxing', 'mma', 'football', 'running', 'cycling', 'swimming', 'tennis', 'padel', 'basketball', 'hockey'].includes(id)), ...value.map(s => s.sport), 'other'])].map(id => <Chip key={id} active={value.some(s => s.sport === id)} onClick={() => toggle(id)}>{t(`sport.${id}`)}</Chip>)}</div>
       <div className="space-y-3 mt-5">
         {value.map(s => (
           <div key={s.sport} className={cx('rounded-2xl border p-4 space-y-4', s.main ? 'border-lime/60 bg-lime/[0.05]' : 'border-line bg-graphite/50')}>

@@ -14,6 +14,7 @@ import { Progress } from './progress/Progress';
 import { Training } from './training/Training';
 import { WorkoutMode } from './workout/WorkoutMode';
 import { ImportDataSheet } from './profile/DataTransfer';
+import { PerformanceHub } from './performance/PerformanceHub';
 
 type Tab = 'home' | 'training' | 'coach' | 'progress' | 'profile';
 
@@ -24,6 +25,7 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
   const [editing, setEditing] = useState(false);
   const [workoutId, setWorkoutId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [perf, setPerf] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const toast = useCallback((m: string) => { setToastMsg(m); clearTimeout(timer.current); timer.current = setTimeout(() => setToastMsg(null), 2600); }, []);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [tab]);
@@ -64,8 +66,8 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
       <main className="max-w-[520px] mx-auto px-5 pt-[max(env(safe-area-inset-top),16px)] pb-32">
         <AnimatePresence mode="wait">
           <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-            {tab === 'home' && <Dashboard onStart={() => start()} goTraining={() => setTab('training')} toast={toast} />}
-            {tab === 'training' && <Training onStartDay={d => start(d)} />}
+            {tab === 'home' && <Dashboard onStart={() => start()} goTraining={() => setTab('training')} toast={toast} openPerf={() => setPerf(true)} />}
+            {tab === 'training' && <Training onStartDay={d => start(d)} openPerf={() => setPerf(true)} />}
             {tab === 'coach' && <Coach />}
             {tab === 'progress' && <Progress toast={toast} />}
             {tab === 'profile' && <ProfileScreen onEdit={() => setEditing(true)} onSignOut={onSignOut} toast={toast} />}
@@ -90,6 +92,7 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
         </div>
       </nav>
 
+      <PerformanceHub open={perf} onClose={() => setPerf(false)} onStartDay={d => start(d)} goCoach={() => setTab('coach')} goTraining={() => setTab('training')} toast={toast} />
       {workoutId && <WorkoutMode sessionId={workoutId} onClose={() => setWorkoutId(null)} />}
       {syncError && (
         <button onClick={retrySync} className="fixed top-[max(env(safe-area-inset-top),8px)] left-1/2 -translate-x-1/2 z-[70] max-w-[92vw] px-4 py-2 rounded-full bg-[#3a1515] border border-[#6b2222] text-[#ffb0b0] text-[12.5px] font-semibold shadow-2xl">

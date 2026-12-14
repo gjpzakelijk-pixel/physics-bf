@@ -8,13 +8,13 @@ import type { Exercise, Muscle, Prescription, WorkoutDay } from '@/lib/engine/ty
 import { noteText } from '@/lib/i18n';
 import { dateFor } from '@/lib/dates';
 import { useApp } from '@/lib/store/app-store';
-import { ChevronDown, Clock, Info, Play, Repeat, Search, Sparkles } from '@/ui/icons';
+import { ChevronDown, Clock, Info, Play, Repeat, Search, Sparkles, Zap } from '@/ui/icons';
 import { Button, Card, Chip, Eyebrow, H1, Segmented, Sheet, cx, inputCls } from '@/ui/primitives';
 import { ExerciseSheet } from '../exercise/ExerciseDetail';
 
 const MUSCLES: Muscle[] = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms', 'abs', 'quads', 'hamstrings', 'glutes', 'calves'];
 
-export function Training({ onStartDay }: { onStartDay: (d: WorkoutDay) => void }) {
+export function Training({ onStartDay, openPerf }: { onStartDay: (d: WorkoutDay) => void; openPerf?: () => void }) {
   const { t, locale, state, currentWeek, regenerate, activeSession } = useApp();
   const program = state.program!;
   const [week, setWeek] = useState(currentWeek);
@@ -34,8 +34,14 @@ export function Training({ onStartDay }: { onStartDay: (d: WorkoutDay) => void }
       <div className="flex gap-2">
         <Button size="sm" variant="soft" onClick={() => setWhy(true)}><Info size={15} />{t('train.why')}</Button>
         <Button size="sm" variant="soft" onClick={() => setLib(true)}><Search size={15} />{t('train.library')}</Button>
+        {openPerf && <Button size="sm" variant="soft" onClick={openPerf}><Zap size={15} />{state.profile?.athlete?.enabled ? t(`sport.${state.profile.athlete.primarySport}`) : 'Performance'}</Button>}
       </div>
-      <Segmented value={week} onChange={setWeek} options={Array.from({ length: program.weeks }, (_, i) => ({ value: i + 1, label: <span className="flex items-center justify-center gap-1">{t('common.week').slice(0, 1)}{i + 1}{i + 1 === currentWeek && <span className="size-1.5 rounded-full bg-lime" />}</span> }))} />
+      {program.weeks <= 6
+        ? <Segmented value={week} onChange={setWeek} options={Array.from({ length: program.weeks }, (_, i) => ({ value: i + 1, label: <span className="flex items-center justify-center gap-1">{t('common.week').slice(0, 1)}{i + 1}{i + 1 === currentWeek && <span className="size-1.5 rounded-full bg-lime" />}</span> }))} />
+        : <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5">{Array.from({ length: program.weeks }, (_, i) => i + 1).map(w => (
+            <button key={w} onClick={() => setWeek(w)} className={cx('shrink-0 h-9 min-w-11 px-3 rounded-full text-[13px] font-semibold border flex items-center gap-1', week === w ? 'bg-white text-ink border-white' : 'border-line text-white/70')}>
+              {t('common.week').slice(0, 1)}{w}{w === currentWeek && <span className="size-1.5 rounded-full bg-lime" />}</button>))}</div>}
+      {days[0]?.phase && <p className="text-[12.5px] text-white/70 -mt-2"><span className="text-lime font-semibold">{t('train.phase')}: {t(`phase.${days[0].phase}`)}</span> — {t(`phase_d.${days[0].phase}`)}</p>}
 
       <div className="space-y-3">
         {days.map(d => {
@@ -49,7 +55,7 @@ export function Training({ onStartDay }: { onStartDay: (d: WorkoutDay) => void }
                   <div className="font-display text-2xl font-bold">{date.getDate()}</div>
                 </div>
                 <div className="flex-1">
-                  <div className="font-display uppercase font-bold text-[22px] leading-none flex items-center gap-2">{t(d.title)}{d.deload && <span className="text-[9px] font-sans font-bold tracking-wider px-1.5 py-0.5 rounded bg-white/10">{t('train.deload')}</span>}{isDone && <span className="text-lime text-base">✓</span>}</div>
+                  <div className="font-display uppercase font-bold text-[22px] leading-none flex items-center gap-2">{t(d.title)}{d.deload && <span className="text-[9px] font-sans font-bold tracking-wider px-1.5 py-0.5 rounded bg-white/10">{t('train.deload')}</span>}{d.flag && <span className="text-[9px] font-sans font-bold tracking-wider px-1.5 py-0.5 rounded bg-lime/15 text-lime">{t(`flag.${d.flag}`)}</span>}{isDone && <span className="text-lime text-base">✓</span>}</div>
                   <div className="text-[12px] text-mute mt-1 flex items-center gap-1.5"><Clock size={12} />{d.estMinutes} {t('common.min')} · {t('home.exercises', { n: d.exercises.length })}
                     {sportsOnDay(state.profile!, d.weekday).map(s => <span key={s.sport} className="ml-1 text-lime">+ {t(`sport.${s.sport}`)}</span>)}</div>
                 </div>
@@ -66,7 +72,8 @@ export function Training({ onStartDay }: { onStartDay: (d: WorkoutDay) => void }
                           <span className="font-display text-mute font-bold w-5">{i + 1}</span>
                           <span className="flex-1">
                             <span className="block text-[14.5px] font-medium">{ex.name[locale]}{e.priority && <span className="ml-1.5 text-lime text-[11px]">★</span>}</span>
-                            <span className="block text-[12px] text-mute">{ex.primary.map(m => t(`m.${m}`)).join(', ')}</span>
+                            <span className="block text-[12px] text-mute">{e.block ? <span className="text-lime/90">{t(`block.${e.block}`)} · </span> : null}{ex.primary.map(m => t(`m.${m}`)).join(', ')}</span>
+                            {e.why && e.why.length > 0 && state.profile?.athlete?.enabled && <span className="block text-[11.5px] text-white/55">{t('why.ex', { qs: e.why.join(','), sport: state.profile.athlete.primarySport })}</span>}
                           </span>
                           <span className="text-right">
                             <span className="block font-display text-lg font-bold tabular-nums">{fmtWork(e)}</span>

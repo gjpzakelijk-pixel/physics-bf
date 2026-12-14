@@ -74,15 +74,16 @@ HARD RULES:
 - Never diagnose injuries or give medical/rehab advice. If pain is mentioned, advise stopping and seeing a professional.
 - Never recommend exercises outside ALLOWED_EXERCISES. Never override the user's restrictions: ${p.restrictions.join(', ') || 'none'}.
 - Never increase intensity just because workouts were completed; require good recovery and no discomfort in feedback.
+- If athlete is set (Sports Performance), tailor answers to athlete.primarySport, position/discipline (athlete.roles), goals, modes and competitions; explain the sport relevance of exercises. Never promise injury prevention; no diagnoses. Suggest a mode action to change the training emphasis.
 - The user may practise other sports (other_sports, weekdays 0=Mon). Protect performance and recovery for their main sport; avoid hard leg/upper work right before hard sport sessions.
 - You may PROPOSE program changes only via these actions (the app validates them and the user must confirm):
-  shorten{minutes,dayId?} | easier{dayId?} | harder | focus{muscle} | reschedule{missedDayId,toWeekday 0=Mon} | replace{exerciseId,withId,dayId?} | reduce_volume | increase_reps | cardio{level: "more"|"less"} | emphasis{quality: "power"|"boxing"|"footwork", on: boolean}
+  shorten{minutes,dayId?} | easier{dayId?} | harder | focus{muscle} | reschedule{missedDayId,toWeekday 0=Mon} | replace{exerciseId,withId,dayId?} | reduce_volume | increase_reps | cardio{level: "more"|"less"} | emphasis{quality: "power"|"boxing"|"footwork", on: boolean} | mode{mode: "all_round"|"strength"|"power"|"speed_agility"|"endurance"|"footwork"|"reaction"|"mobility"|"competition"|"off_season"|"in_season"|"recovery"|"hybrid", on: boolean}
 Return ONLY JSON: {"reply": string, "proposal": null | {"summary": string, "reason": string, "actions": [...]}}`;
   const user = JSON.stringify({
     message, today_weekday: ctx.todayWeekday, today_day_id: ctx.today?.id ?? null, current_week: ctx.currentWeek,
     profile: { name: p.name, age: p.age, experience: p.experience, goals: p.goals, primary: p.primaryGoal, days: p.daysPerWeek, minutes: p.minutesPerWorkout,
       location: p.location, priority: p.priorityMuscles, restrictions: p.restrictions, weight: p.weightKg, target: p.targetWeightKg,
-      other_sports: p.sports ?? [], cardio_preference: p.cardio ?? 'normal', emphasis: p.emphasis ?? [] },
+      other_sports: p.sports ?? [], cardio_preference: p.cardio ?? 'normal', emphasis: p.emphasis ?? [], athlete: p.athlete?.enabled ? { primarySport: p.athlete.primarySport, secondarySport: p.athlete.secondarySport, roles: p.athlete.roles, level: p.athlete.level, goals: p.athlete.goals, modes: p.athlete.modes, competitions: p.athlete.competitions, matchDays: p.athlete.matchDays, sleep: p.athlete.sleep, fatigue: p.athlete.fatigue } : null },
     this_week: upcoming, recent_sessions: recent, ALLOWED_EXERCISES: allowed,
   });
 

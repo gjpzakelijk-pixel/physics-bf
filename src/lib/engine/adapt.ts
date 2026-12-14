@@ -3,6 +3,8 @@
 import { getExercise } from './exercises';
 import { estimateMinutes, pickForSlot, dose, chooseStyle, timedDose, TIMED, fitToTime, isCardio, cardioPool, emphasisPool, emphasisDose, isEmphasis, orderEmphasis } from './generator';
 import { allowedExercises, isAllowed, volumeCaps } from './safety';
+import { generateProgram } from './generator';
+import type { Mode } from './performance/qualities';
 import type { Emphasis, Muscle, Note, Pattern, Prescription, Profile, Program, Session, Weekday, WorkoutDay } from './types';
 
 export type CoachAction =
@@ -15,7 +17,8 @@ export type CoachAction =
   | { type: 'reduce_volume' }
   | { type: 'increase_reps' }
   | { type: 'cardio'; level: 'more' | 'less' }
-  | { type: 'emphasis'; quality: Emphasis; on: boolean };
+  | { type: 'emphasis'; quality: Emphasis; on: boolean }
+  | { type: 'mode'; mode: Mode; on: boolean };
 
 export interface Proposal { actions: CoachAction[]; reasons: Note[]; summary: Note }
 
@@ -42,6 +45,12 @@ export function analyzeFeedback(sessions: Session[], p: Profile): Proposal | nul
     actions.push({ type: 'reduce_volume' });
     reasons.push({ key: 'adapt.too_hard', params: { d: avg('difficulty').toFixed(1), r: avg('recovery').toFixed(1) } });
   }
+  const poorSleep = fb.slice(0, 2).filter(f => (f.sleep ?? 3) <= 2).length;
+  if (poorSleep >= 2 && !actions.some(a => a.type === 'reduce_volume')) {
+    actions.push({ type: 'reduce_volume' });
+    reasons.push({ key: 'adapt.sleep' });
+  }
+  if (fb[0].competitionSoon) reasons.push({ key: 'adapt.competition' });
   const incomplete = fb.filter(f => !f.completedAll).length;
   if (incomplete >= 2) {
     actions.push({ type: 'shorten', minutes: Math.max(20, p.minutesPerWorkout - 10) });
@@ -133,6 +142,22 @@ export function applyActions(prog: Program, p: Profile, actions: CoachAction[], 
         missed.weekday = a.toWeekday;
         next.days.sort((x, y) => x.week - y.week || x.weekday - y.weekday);
         changes.push({ key: 'chg.reschedule', params: { day: a.toWeekday } });
+        break;
+      }
+      case 'mode': {
+        // Sports Performance training mode: rebuild the upcoming weeks with the same seed/start date (dates and history stay intact).
+        if (!profile.athlete?.enabled) { changes.push({ key: 'chg.mode_no_athlete' }); break; }
+        const set = new Set(profile.athlete.modes);
+        if (a.on) set.add(a.mode); else set.delete(a.mode);
+        if (!set.size) set.add('all_round');
+        profile.athlete = { ...profile.athlete, modes: [...set] };
+        const regen = generateProgram(profile, { seed: next.seed, now: next.createdAt });
+        const keep = next.days.filter(d => d.week < currentWeek || done.has(d.id));
+        const keepIds = new Set(keep.map(d => d.id));
+        next.days = [...keep, ...regen.days.filter(d => d.week >= currentWeek && !keepIds.has(d.id))].sort((x, y) => x.week - y.week || x.weekday - y.weekday);
+        next.phases = regen.phases; next.weeks = regen.weeks; next.rationale = regen.rationale;
+        future.splice(0, future.length);
+        changes.push({ key: a.on ? 'chg.mode_on' : 'chg.mode_off', params: { mode: a.mode } });
         break;
       }
       case 'cardio': {

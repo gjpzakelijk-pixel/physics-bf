@@ -8,7 +8,7 @@ import { noteText } from '@/lib/i18n';
 import { dateFor, isoWeek, programStarted, programWeekRaw, todayWeekday } from '@/lib/dates';
 import { useApp } from '@/lib/store/app-store';
 import { motion } from '@/ui/motion';
-import { Clock, Dumbbell, Flame, Moon, Play, Sparkles, Trophy, Check, ChevronRight } from '@/ui/icons';
+import { Clock, Dumbbell, Flame, Moon, Play, Sparkles, Trophy, Check, ChevronRight, Zap } from '@/ui/icons';
 import { Bar, Button, Card, Eyebrow, H1, Ring, Stat, cx } from '@/ui/primitives';
 
 export function streakWeeks(sessions: { startedAt: string; status: string }[]) {
@@ -37,7 +37,7 @@ export function AdaptCard({ proposal, onDone }: { proposal: Proposal; onDone?: (
   );
 }
 
-export function Dashboard({ onStart, goTraining, toast }: { onStart: () => void; goTraining: () => void; toast: (m: string) => void }) {
+export function Dashboard({ onStart, goTraining, toast, openPerf }: { onStart: () => void; goTraining: () => void; toast: (m: string) => void; openPerf?: () => void }) {
   const { t, locale, state, today, currentWeek, activeSession } = useApp();
   const { profile, program, sessions } = state;
   if (!profile || !program) return null;
@@ -67,6 +67,16 @@ export function Dashboard({ onStart, goTraining, toast }: { onStart: () => void;
       </header>
 
       {state.pendingAdapt && <AdaptCard proposal={state.pendingAdapt} onDone={toast} />}
+      {openPerf && (
+        <Card onClick={openPerf} className="p-5 flex items-center gap-4 bg-[radial-gradient(120%_140%_at_100%_0%,rgba(142,209,252,0.2),transparent_60%)]">
+          <div className="size-12 rounded-2xl bg-lime text-ink grid place-items-center shrink-0"><Zap size={22} /></div>
+          <div className="flex-1">
+            <div className="font-display uppercase font-bold text-xl leading-none">{t('perf.title')}</div>
+            <div className="text-[12.5px] text-white/65 mt-1">{profile.athlete?.enabled ? `${t(`sport.${profile.athlete.primarySport}`)} · ${t('perf.open')}` : t('perf.cta_sub')}</div>
+          </div>
+          <ChevronRight size={18} className="text-mute" />
+        </Card>
+      )}
       {blockOver && <Card className="p-4 text-[13px] text-white/80" onClick={goTraining}>✓ {t('train.regenerate')} →</Card>}
 
       {/* Today */}

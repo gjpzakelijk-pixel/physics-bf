@@ -27,7 +27,7 @@ export interface PoseDef {
 
 const stand = { t: 180, th: 0, sh: 0, ua: 0, fa: 0 };
 
-export const POSES: Record<PoseKey, PoseDef> = {
+export const POSES: Record<Exclude<PoseKey, 'none'>, PoseDef> = {
   squat: { view: 'side', anchor: 'foot', hl: ['legs'], prop: 'none', scene: 'none',
     a: { ...stand, ua: 85, fa: 85 }, b: { t: 145, th: 82, sh: -32, ua: 75, fa: 75 } },
   hinge: { view: 'side', anchor: 'foot', hl: ['legs', 'torso'], prop: 'bar',

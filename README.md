@@ -107,3 +107,14 @@ Each exercise maps to a parametric pose (`components/exercise/poses.ts`), render
 - [ ] Have a qualified coach review the exercise demos and instructions, then mark them verified
 - [ ] Privacy policy & terms, including the health-data notice
 - [ ] Enable payments when ready
+
+
+## Sports Performance (v2)
+
+- **50 sports** in one data file (`src/lib/engine/performance/catalog.ts`) with positions/disciplines, energy system and weighted athletic qualities — add a sport by adding one entry.
+- **49 athletic qualities** in 5 groups; **213 validated exercises** with qualities, impact level, regressions/progressions and safety notes (no invented exercises; unverified animations show a placeholder).
+- **Hybrid generator**: rules + exercise database + personalisation. Session order: warm-up → dynamic mobility → activation → reaction/coordination → speed/power → strength → sport-specific → conditioning → cool-down.
+- **Periodisation** for 4–52 weeks (base → strength → power → sport-specific, 3:1 deloads, in-season maintenance), **taper** around A/B competitions and priming/light days around weekly match days.
+- **Athletic testing** (21 protocols) with measured / manual / estimated labels and transparent, self-referenced radar scores.
+- **10 interactive drills** (reaction tap, colour go/no-go, directional, tracking, hand-eye, memory, footwork, audio, boxing rounds, football commands).
+- Tests: `npm test` covers all 50 sports, positions, goals, limited equipment, sport combinations, tapering and coach intents.

@@ -1,6 +1,11 @@
 // Rule-based, deterministic workout generator. Same profile + seed => same program.
 // Live AI (when configured) may only *propose* edits; they are re-validated by safety.ts.
-import { EXERCISES, getExercise } from './exercises';
+import { ATHLETIC_TIMED, EXERCISES, getExercise } from './exercises';
+import { athleteOf, readiness, relevance, targetQualities, whyQualities } from './performance/athlete';
+import { blockDose, orderBlocks, performanceBlocks, periodize, warmupMobility } from './performance/layer';
+import { dateOfDay, dayFlag, planPhases, spans } from './performance/periodization';
+import { fitsSport, sportDef } from './performance/catalog';
+import type { Quality } from './performance/qualities';
 import { allowedExercises, volumeCaps } from './safety';
 import { SPORTS, mainSport, sportEmphasis, sportLoadByDay, sportsOf, weeklySportStress } from './sports';
 import type {
@@ -107,7 +112,7 @@ function arrangeAroundSports(keys: string[], days: Weekday[], p: Profile): strin
   if (!sports.length || keys.length < 2) return keys;
   const W = { light: 1, moderate: 2, hard: 3 } as const;
   const around = (d: number, kind: 'leg' | 'upper') => sports.reduce((a, s) => {
-    const k = kind === 'leg' ? SPORTS[s.sport].legLoad : SPORTS[s.sport].upperLoad;
+    const k = kind === 'leg' ? (SPORTS[s.sport] ?? SPORTS.other).legLoad : (SPORTS[s.sport] ?? SPORTS.other).upperLoad;
     const w = (s.days.includes(d as Weekday) ? 1 : 0) + (s.days.includes(((d + 1) % 7) as Weekday) ? 0.7 : 0) + (s.days.includes(((d + 6) % 7) as Weekday) ? 0.5 : 0);
     return a + k * W[s.intensity] * w;
   }, 0);
@@ -127,6 +132,8 @@ const PREF_SCORE = { favorite: 6, enjoy: 3, neutral: 0, dislike: -8, never: -100
 
 function score(ex: Exercise, p: Profile, slot: Slot, used: Set<string>, usedWeek: Map<string, number>, seed: number): number {
   let s = PREF_SCORE[p.preferences[ex.id] ?? 'neutral'];
+  const W = athleteW(p);
+  if (W) { const a = athleteOf(p)!; s += fitsSport(ex.id, [a.primarySport, a.secondarySport]) ? relevance(ex, W) * 2.2 : -50; }   // sport-specific strength choices (e.g. single-leg & hinge work for football)
   const emph = sportEmphasis(p);
   if (emph.size) s += ex.primary.reduce((a, m) => a + (emph.get(m) ?? 0), 0) * 0.8;   // supports the user's sport
   if (used.has(ex.id)) s -= 1000;
@@ -144,6 +151,12 @@ function score(ex: Exercise, p: Profile, slot: Slot, used: Set<string>, usedWeek
   s += slot.patterns.indexOf(ex.pattern) === 0 ? 1 : 0;      // prefer first-listed pattern
   s += (hash(ex.id + seed) % 100) / 1000;                    // deterministic tie-break
   return s;
+}
+
+const wCache = new WeakMap<Profile, Map<Quality, number> | null>();
+function athleteW(p: Profile) {
+  if (!wCache.has(p)) { const a = athleteOf(p); wCache.set(p, a ? targetQualities(a) : null); }
+  return wCache.get(p)!;
 }
 
 export function pickForSlot(slot: Slot, pool: Exercise[], p: Profile, used: Set<string>, usedWeek: Map<string, number>, seed: number): Exercise | undefined {
@@ -182,7 +195,8 @@ export function dose(ex: Exercise, role: Slot['role'], style: Style, p: Profile)
 
 export const TIMED = new Set(['plank', 'side_plank', 'farmer_carry', 'kb_carry_march', 'interval_run', 'mountain_climber',
   'bike_intervals', 'rower_intervals', 'brisk_walk', 'jump_rope', 'shadow_boxing',
-  'heavy_bag_rounds', 'slip_roll_drill', 'band_punches', 'ladder_in_out', 'ladder_lateral_shuffle', 'boxer_footwork', 'lateral_shuffle', 'skater_hops']);
+  'heavy_bag_rounds', 'slip_roll_drill', 'band_punches', 'ladder_in_out', 'ladder_lateral_shuffle', 'boxer_footwork', 'lateral_shuffle', 'skater_hops',
+  ...ATHLETIC_TIMED]);
 /** Work given in seconds instead of reps (holds, carries and cardio). */
 export function timedDose(id: string, d: Dose): Dose {
   if (!TIMED.has(id)) return d;
@@ -238,7 +252,9 @@ export interface GenerateOptions { seed?: number; weeks?: number; now?: string }
 
 export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program {
   const seed = opts.seed ?? hash(JSON.stringify([p.goals, p.primaryGoal, p.equipment, p.location, p.daysPerWeek, p.experience]));
-  const weeks = opts.weeks ?? 4;
+  const A = athleteOf(p);
+  const W = A ? targetQualities(A) : null;
+  const weeks = opts.weeks ?? (A ? Math.min(52, Math.max(4, A.programWeeks)) : 4);
   const rationale: Note[] = [];
   const weekdays = scheduleDays(p);
   const nDays = weekdays.length;
@@ -278,7 +294,7 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
       slots.push(S('accessory', pats, m));
     }
     // Sport-specific support work (e.g. anti-rotation core and pulling for boxers).
-    if (main) { const pats = SPORTS[main.sport].patterns; slots.push(S('accessory', [pats[i % pats.length], ...pats])); }
+    if (main) { const pats = (SPORTS[main.sport] ?? SPORTS.other).patterns; slots.push(S('accessory', [pats[i % pats.length], ...pats])); }
     // The sport already provides conditioning when practised regularly — no extra finishers then.
     const cardioPref = p.cardio ?? 'normal';
     if (cardioPref === 'more') slots.push(S('accessory', ['conditioning']));
@@ -303,6 +319,15 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
       const d = emphasisDose(ex, p);
       exs.push({ exerciseId: ex.id, sets: d.sets, repsMin: d.repsMin, repsMax: d.repsMax, restSec: d.restSec, rpe: d.rpe, timed: TIMED.has(ex.id) || undefined, priority: true });
     }
+    // Sports Performance: reaction/coordination → speed/power → strength → sport-specific → conditioning.
+    let mob: string[] = [];
+    if (A && W) {
+      exs.forEach(e => { e.block = e.block ?? 'strength'; const ex = getExercise(e.exerciseId)!; const w = whyQualities(ex, W); if (w.length) e.why = w; });
+      const ctx = { p, a: A, W, pool, used, usedWeek, seed: seed + i, timed: TIMED };
+      const main = mainSport(p);
+      exs.push(...performanceBlocks(ctx, i, keys.length, main ? main.days.length : 0));
+      mob = warmupMobility(ctx);
+    }
     if (p.cardio === 'more') exs.forEach(e => { if (isCardio(e.exerciseId)) e.sets = Math.max(e.sets, TIMED.has(e.exerciseId) ? e.sets : 3); });
     // Very restricted profiles: fill with any remaining safe exercise rather than leaving a near-empty day.
     if (exs.length < 3) {
@@ -315,11 +340,12 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
         exs.push({ exerciseId: ex.id, sets: d.sets, repsMin: d.repsMin, repsMax: d.repsMax, restSec: d.restSec, rpe: d.rpe, timed: TIMED.has(ex.id) || undefined });
       }
     }
-    fitToTime(exs, p.minutesPerWorkout, e => isEmphasis(e.exerciseId) || (p.cardio === 'more' && isCardio(e.exerciseId)));
-    orderEmphasis(exs);
+    fitToTime(exs, p.minutesPerWorkout, e => isEmphasis(e.exerciseId) || (p.cardio === 'more' && isCardio(e.exerciseId)) || (!!e.block && e.block !== 'strength'));
+    if (A) orderBlocks(exs); else orderEmphasis(exs);
     return {
       weekday: weekdays[i], title: tpl.title, focus: tpl.focus,
-      warmup: warmupFor(tpl.focus, style), exercises: exs, cooldown: cooldownFor(tpl.focus),
+      warmup: A ? ['wu.general', ...mob.map(id => `wu.ex.${id}`), 'wu.activation', style === 'strength' || style === 'athletic' ? 'wu.ramp_heavy' : 'wu.ramp'] : warmupFor(tpl.focus, style),
+      exercises: exs, cooldown: cooldownFor(tpl.focus),
       estMinutes: estimateMinutes(exs),
     };
   });
@@ -341,7 +367,9 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
   base.forEach(d => (d.estMinutes = estimateMinutes(d.exercises)));
   rationale.push({ key: 'why.duration', params: { min: p.minutesPerWorkout } });
   rationale.push({ key: p.experience === 'beginner' ? 'why.progression.beginner' : 'why.progression.std' });
-  rationale.push({ key: 'why.deload' });
+  if (!A) rationale.push({ key: 'why.deload' });
+
+  if (A && W) return expandAthlete(p, A, W, base, { seed, weeks, split, style, rationale, now: opts.now, caps });
 
   // Expand into a multi-week mesocycle: conservative progression + week-4 deload.
   const days: WorkoutDay[] = [];
@@ -356,7 +384,55 @@ export function generateProgram(p: Profile, opts: GenerateOptions = {}): Program
   return { id: uid(seed, 'prog' + (opts.now ?? '')), createdAt: opts.now ?? new Date().toISOString(), split, style, weeks, seed, days, rationale, version: 1, adjustments: [] };
 }
 
-function progressWeek(e: Prescription, w: number, deload: boolean, p: Profile): Prescription {
+/** Plan start: programs created Thu–Sun start the following Monday (same rule as lib/dates.ts). */
+function planStart(nowIso: string) {
+  const c = new Date(nowIso); const m = new Date(c); m.setHours(0, 0, 0, 0);
+  const wd = (m.getDay() + 6) % 7; m.setDate(m.getDate() - wd);
+  if (wd >= 3) m.setDate(m.getDate() + 7);
+  return m;
+}
+
+function expandAthlete(p: Profile, A: NonNullable<ReturnType<typeof athleteOf>>, W: Map<Quality, number>, base: Omit<WorkoutDay, 'id' | 'week'>[],
+  o: { seed: number; weeks: number; split: Split; style: Style; rationale: Note[]; now?: string; caps: ReturnType<typeof volumeCaps> }): Program {
+  const createdAt = o.now ?? new Date().toISOString();
+  const start = planStart(createdAt);
+  const beginner = p.experience === 'beginner';
+  const phases = planPhases(A, o.weeks, start, beginner);
+  const r = o.rationale;
+  const sp = sportDef(A.primarySport)!;
+  const top = [...W.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([q]) => q);
+  r.unshift({ key: 'why.perf.sport', params: { sport: A.primarySport, qs: top.join(',') } });
+  for (const g of sp.roles ?? []) if (A.roles[g.id]) r.splice(1, 0, { key: 'why.perf.role', params: { role: `${A.primarySport}.${A.roles[g.id]}` } });
+  r.push({ key: 'why.perf.order' });
+  r.push({ key: 'why.perf.phases', params: { n: o.weeks } });
+  if (beginner) r.push({ key: 'why.perf.beginner' });
+  const ready = readiness(A);
+  if (ready < -0.4) r.push({ key: 'why.perf.readiness' });
+  for (const c of A.competitions) if (c.priority !== 'C') r.push({ key: 'why.perf.taper', params: { name: c.name, date: c.date } });
+  if (A.matchDays.length) r.push({ key: 'why.perf.matchday' });
+
+  const impactOf = (id: string) => getExercise(id)?.impact ?? 0;
+  const days: WorkoutDay[] = [];
+  for (let w = 1; w <= o.weeks; w++) {
+    const phase = phases[w - 1];
+    for (const d of base) {
+      const date = dateOfDay(start, w, d.weekday);
+      const flag = dayFlag(A, date, d.weekday);
+      if (flag === 'skip') continue;
+      let src = d.exercises;
+      if (flag === 'priming') { const firstStrength = src.find(e => e.block === 'strength'); src = src.filter(e => e.block === 'reaction' || e.block === 'power' || e === firstStrength); }
+      let exercises = src.map(e => ({ ...e, sets: Math.min(e.sets, o.caps.maxSetsPerExercise) })).map(e => periodize(progressWeek({ ...e }, ((w - 1) % 4) + 1, false, p), phase, flag, p, o.caps.maxRpe, impactOf)).filter((x): x is Prescription => !!x);
+      // Low readiness (poor sleep / high fatigue / high load): one set less on everything but the first lift.
+      if (ready < -0.4) exercises = exercises.map((e, k) => (k > 0 && e.sets > 2 ? { ...e, sets: e.sets - 1 } : e));
+      exercises = exercises.map(e => ({ ...e, sets: Math.min(e.sets, o.caps.maxSetsPerExercise) }));
+      if (!exercises.length) continue;
+      days.push({ ...d, id: uid(o.seed, `w${w}-${d.weekday}`), week: w, exercises, phase, flag, deload: phase === 'deload' || undefined, estMinutes: estimateMinutes(exercises) });
+    }
+  }
+  return { id: uid(o.seed, 'prog' + (o.now ?? '')), createdAt, split: o.split, style: o.style, weeks: o.weeks, seed: o.seed, days, rationale: r, version: 1, adjustments: [], phases: spans(phases) };
+}
+
+export function progressWeek(e: Prescription, w: number, deload: boolean, p: Profile): Prescription {
   if (deload) return { ...e, sets: Math.max(1, Math.round(e.sets * 0.6)), rpe: Math.max(5, e.rpe - 1.5), note: 'note.deload' };
   const step = (w - 1) % 4; // 0,1,2
   const maxRpe = volumeCaps(p).maxRpe;
@@ -380,9 +456,11 @@ export function fitToTime(exs: Prescription[], budget: number, protect: (e: Pres
 
 function enforceWeeklyCaps(daysEx: Prescription[][], cap: number, priority: Muscle[] = []) {
   // Fractional counting: first listed primary muscle = 1 set, other primaries = 0.5.
+  const counted = (e: Prescription) => !e.block || e.block === 'strength' || e.block === 'sport';
   const count = () => {
     const m = new Map<Muscle, number>();
-    daysEx.flat().forEach(e => getExercise(e.exerciseId)!.primary.forEach((mu, i) => m.set(mu, (m.get(mu) ?? 0) + e.sets * (i === 0 ? 1 : 0.5))));
+    // Speed/power/reaction/conditioning/mobility blocks have their own low-volume doses and are not hypertrophy volume.
+    daysEx.flat().filter(counted).forEach(e => getExercise(e.exerciseId)!.primary.forEach((mu, i) => m.set(mu, (m.get(mu) ?? 0) + e.sets * (i === 0 ? 1 : 0.5))));
     return m;
   };
   let guard = 200;
@@ -390,8 +468,8 @@ function enforceWeeklyCaps(daysEx: Prescription[][], cap: number, priority: Musc
     const over = [...c.entries()].find(([mu, n]) => n > cap + (priority.includes(mu) ? 6 : 0));
     if (!over) break;
     // Trim accessories first (index >= 2 in each day), main lifts last.
-    const tagged = daysEx.flatMap(d => d.map((e, i) => ({ e, main: i < 2 })));
-    const hits = tagged.filter(x => getExercise(x.e.exerciseId)!.primary.includes(over[0]) && x.e.sets > 2);
+    const tagged = daysEx.flatMap(d => { const mains = d.filter(e => !e.block || e.block === 'strength').slice(0, 2); return d.map(e => ({ e, main: mains.includes(e) })); });
+    const hits = tagged.filter(x => counted(x.e) && getExercise(x.e.exerciseId)!.primary.includes(over[0]) && x.e.sets > 2);
     const target = (hits.filter(x => !x.main).sort((a, b) => b.e.sets - a.e.sets)[0] ?? hits.sort((a, b) => b.e.sets - a.e.sets)[0])?.e;
     if (!target) break;
     target.sets -= 1;

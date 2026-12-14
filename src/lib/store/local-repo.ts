@@ -35,6 +35,12 @@ export class LocalRepository implements Repository {
     this.state.recommendations = this.state.recommendations.slice(0, 100);
     this.commit();
   }
+  async saveTest(r: AppState['tests'][number]) {
+    const i = this.state.tests.findIndex(x => x.id === r.id);
+    if (i >= 0) this.state.tests[i] = r; else this.state.tests.push(r);
+    this.commit();
+  }
+  async deleteTest(id: string) { this.state.tests = this.state.tests.filter(x => x.id !== id); this.commit(); }
   async saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>) { Object.assign(this.state, meta); this.commit(); }
   async exportAll(state: AppState) {
     const { photos, ...rest } = state;

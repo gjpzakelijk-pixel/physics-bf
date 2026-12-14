@@ -65,7 +65,11 @@ export function Coach() {
     }
   };
 
-  const suggestions = ['coach.s9', 'coach.s10', 'coach.s11', 'coach.s7', 'coach.s1', 'coach.s2', 'coach.s3', 'coach.s4', 'coach.s5', 'coach.s6', 'coach.s8'];
+  const ath = state.profile?.athlete?.enabled ? state.profile.athlete : null;
+  const firstEx = (state.program?.days.find(d => d.exercises.some(e => e.block && e.block !== 'strength')) ?? state.program?.days[0])?.exercises.find(e => e.block && e.block !== 'strength')?.exerciseId;
+  const suggestions: [string, Record<string, string>?][] = [
+    ...(ath ? [['coach.s12'] as [string], ...(firstEx ? [['coach.s13', { ex: firstEx }] as [string, Record<string, string>]] : [])] : []),
+    ['coach.s9'], ['coach.s10'], ['coach.s11'], ['coach.s7'], ['coach.s1'], ['coach.s2'], ['coach.s3'], ['coach.s4'], ['coach.s5'], ['coach.s6'], ['coach.s8']];
   const lastMode = [...msgs].reverse().find(m => m.mode)?.mode;
 
   return (
@@ -109,7 +113,7 @@ export function Coach() {
 
       <div className="sticky bottom-[84px] pt-4 bg-gradient-to-t from-ink via-ink to-transparent">
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-3 -mx-5 px-5">
-          {suggestions.map(k => <button key={k} onClick={() => send(t(k))} className="shrink-0 h-9 px-3.5 rounded-full border border-line bg-graphite/70 text-[12.5px] text-white/80">{t(k)}</button>)}
+          {suggestions.map(([k, prm]) => <button key={k} onClick={() => send(t(k, prm))} className="shrink-0 h-9 px-3.5 rounded-full border border-line bg-graphite/70 text-[12.5px] text-white/80">{t(k, prm)}</button>)}
         </div>
         <form onSubmit={e => { e.preventDefault(); send(input); }} className="flex gap-2">
           <button type="button" onClick={toggleMic} aria-label={listening ? t('coach.mic_stop') : t('coach.mic')} aria-pressed={listening}

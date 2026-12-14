@@ -6,6 +6,7 @@ import { coachRespond, type CoachReply } from '../engine/coach';
 import { generateProgram } from '../engine/generator';
 import { computePRs } from '../engine/progression';
 import type { Feedback, Note, Preference, Profile, Session, WorkoutDay } from '../engine/types';
+import type { TestResult } from '../engine/performance/tests';
 import { makeT, type Locale, type T } from '../i18n';
 import { isoWeek, programStarted, programWeek, todayWeekday } from '../dates';
 import { can, FREE_WEEKLY_AI_ADJUSTMENTS } from '../plan';
@@ -45,6 +46,9 @@ interface Ctx {
   snapshot(): string;
   importSnapshot(text: string): Promise<boolean>;
   deleteData(): Promise<void>;
+  addTest(r: { testId: string; value: number; source: TestResult['source']; note?: string; at?: string }): Promise<void>;
+  deleteTest(id: string): Promise<void>;
+  checkin(c: { sleep: number; fatigue: number; recovery: number }): Promise<void>;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -268,10 +272,27 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
       return true;
     } catch { return false; }
   };
+  const addTest = async (r: { testId: string; value: number; source: TestResult['source']; note?: string; at?: string }) => {
+    const res: TestResult = { id: crypto.randomUUID(), at: r.at ?? new Date().toISOString(), testId: r.testId, value: r.value, source: r.source, note: r.note };
+    setState(s => ({ ...s, tests: [...(s.tests ?? []), res] })); await q.saveTest(res);
+  };
+  const deleteTest = async (id: string) => { setState(s => ({ ...s, tests: (s.tests ?? []).filter(x => x.id !== id) })); await q.deleteTest(id); };
+  const checkin = async (c: { sleep: number; fatigue: number; recovery: number }) => {
+    const at = new Date().toISOString();
+    const rows: TestResult[] = ([['checkin_sleep', c.sleep], ['checkin_fatigue', c.fatigue], ['checkin_recovery', c.recovery]] as const)
+      .map(([testId, value]) => ({ id: crypto.randomUUID(), at, testId, value, source: 'manual' as const }));
+    setState(s => ({ ...s, tests: [...(s.tests ?? []), ...rows] }));
+    for (const r of rows) await q.saveTest(r);
+    const p = stateRef.current.profile;
+    if (p?.athlete) {
+      const np = { ...p, athlete: { ...p.athlete, sleep: c.sleep as 1, fatigue: c.fatigue as 1 } };
+      patch({ profile: np }); await q.saveProfile(np);
+    }
+  };
   const deleteData = async () => { await repo.deleteAll(); setState(emptyState()); onSignOut?.(); };
 
   const value: Ctx = { ready, state, t, locale, repoKind: repo.kind, currentWeek, today, activeSession, setLocale, completeOnboarding, updateProfile, regenerate,
     setPreference, excludeExercise, startSession, saveSession, finishSession, discardSession, applyProposal, rejectProposal, dismissAdapt, askCoach, canAdjust,
-    logWeight, addPhoto, loadSeed, clearSeed, setPlan, exportData, snapshot, importSnapshot, deleteData, syncError, retrySync, loadError };
+    logWeight, addPhoto, loadSeed, clearSeed, setPlan, exportData, snapshot, importSnapshot, deleteData, syncError, retrySync, loadError, addTest, deleteTest, checkin };
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

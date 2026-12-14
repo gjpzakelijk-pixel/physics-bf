@@ -5,6 +5,8 @@ import { EXERCISES, getExercise } from './exercises';
 import { computePRs, sessionVolume } from './progression';
 import { findAlternatives } from './replace';
 import { isRedFlag, mentionsPain } from './safety';
+import { athleteOf, targetQualities, whyQualities } from './performance/athlete';
+import type { Mode } from './performance/qualities';
 import type { Emphasis, Muscle, Note, Profile, Program, Session, Weekday, WorkoutDay } from './types';
 
 export interface CoachContext { profile: Profile; program: Program; sessions: Session[]; today: WorkoutDay | null; currentWeek: number; todayWeekday: Weekday }
@@ -30,6 +32,8 @@ function nextUpcoming(ctx: CoachContext): WorkoutDay | null {
 }
 
 const TOPICS: [RegExp, string][] = [
+  [/(plyo|sprongen|jumps? (safe|veilig)|landing)/, 'coach.k.plyo'],
+  [/(periodiser|periodiz|trainingsblok|training block|fase|phase)/, 'coach.k.phases'],
   [/\brpe\b|intensiteit|intensity|how hard should|hoe zwaar moet/, 'coach.k.rpe'],
   [/zone ?2|rustige cardio|easy cardio|hartslag|heart rate/, 'coach.k.zone2'],
   [/deload/, 'coach.k.deload'],
@@ -50,6 +54,7 @@ export function coachRespond(text: string, ctx: CoachContext): CoachReply {
   const t = text.toLowerCase();
   const sim = true;
   if (isRedFlag(t)) return { notes: [{ key: 'coach.red_flag' }], simulated: sim };
+  if (/(hersenschudding|concussion|knock.?out|\bko\b gegaan|bewusteloos|duizelig|dizzy|hoofdpijn na|headache after|blackout)/.test(t)) return { notes: [{ key: 'coach.concussion' }], simulated: sim };
   if (mentionsPain(t)) return { notes: [{ key: 'coach.pain' }], simulated: sim };
 
   // Time-limited session
@@ -80,6 +85,32 @@ export function coachRespond(text: string, ctx: CoachContext): CoachReply {
     const a = alts[0].exercise;
     return { notes: [{ key: 'coach.replace', params: { from: ex.id, to: a.id, others: alts.slice(1).map(x => x.exercise.id).join(',') } }],
       proposal: { actions: [{ type: 'replace', exerciseId: ex.id, withId: a.id }], reasons: [{ key: 'coach.replace_why' }], summary: { key: 'coach.replace_summary', params: { from: ex.id, to: a.id } } }, simulated: sim };
+  }
+  // Sports Performance: explain why an exercise is in the plan, competitions, and training modes.
+  const ath = athleteOf(ctx.profile);
+  if (ath && /(waarom|why)\b/.test(t)) {
+    const ex = findExercise(t, ctx);
+    if (ex) {
+      const why = whyQualities(ex, targetQualities(ath));
+      return { notes: [{ key: why.length ? 'coach.perf.why' : 'coach.perf.why_general', params: { ex: ex.id, sport: ath.primarySport, qs: why.join(',') } }], simulated: sim };
+    }
+  }
+  if (/(wedstrijd|competitie|toernooi|competition|tournament|fight\b|gevecht|partij|race\b)/.test(t)) {
+    return { notes: [{ key: ath ? 'coach.perf.competition' : 'coach.perf.competition_noath' }], simulated: sim };
+  }
+  if (/\btaper/.test(t)) return { notes: [{ key: 'coach.k.taper' }], simulated: sim };
+  if (ath) {
+    const lessM = /(minder|less|geen|stop|niet meer|fewer)/.test(t);
+    const mode: Mode | null =
+      /(snelheid|sneller|speed|sprint|acceleratie|acceleration|wendbaar|agility|richtingsverander)/.test(t) ? 'speed_agility'
+      : /(reactie|reaction|reflex)/.test(t) ? 'reaction'
+      : /(mobiliteit|mobility|lenig|flexib|soepel)/.test(t) ? 'mobility'
+      : /(maximale kracht|sterker worden|stronger|max(imal)? strength|meer kracht)/.test(t) ? 'strength'
+      : /(uithoudingsvermogen|endurance|duurvermogen|aerobe)/.test(t) ? 'endurance'
+      : /(herstelweek|recovery week|rustiger week|herstelfase)/.test(t) ? 'recovery'
+      : null;
+    if (mode) return { notes: [{ key: lessM ? 'coach.mode_off' : `coach.mode_${mode}` }], proposal: { actions: [{ type: 'mode', mode, on: !lessM }],
+      reasons: [{ key: 'coach.mode_why', params: { sport: ath.primarySport } }], summary: { key: lessM ? 'coach.mode_off_summary' : 'coach.mode_on_summary', params: { mode } } }, simulated: sim };
   }
   // Training qualities: explosiveness, boxing technique, footwork & coordination
   const lessQ = /(minder|less|geen|stop|weg|remove|niet meer|fewer)/.test(t);

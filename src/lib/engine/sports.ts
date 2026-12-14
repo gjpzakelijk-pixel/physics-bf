@@ -1,4 +1,5 @@
 // Sport integration: how other sports shape gym scheduling, volume and exercise emphasis.
+import { CATALOG } from './performance/catalog';
 import type { Muscle, Pattern, Profile, SportCommitment, SportId, Weekday } from './types';
 
 interface SportProfile {
@@ -8,21 +9,13 @@ interface SportProfile {
   upperLoad: 0 | 1 | 2;    // ... and the upper body
 }
 
+// Derived from the 50-sport catalog (performance/catalog.ts) — one source of truth.
 export const SPORTS: Record<SportId, SportProfile> = {
-  boxing:     { emphasis: ['back', 'abs', 'shoulders', 'glutes'], patterns: ['core', 'horizontal_pull'], legLoad: 1, upperLoad: 2 },
-  kickboxing: { emphasis: ['abs', 'glutes', 'back', 'hamstrings'], patterns: ['core', 'lunge'], legLoad: 2, upperLoad: 2 },
-  mma:        { emphasis: ['back', 'abs', 'glutes', 'forearms'], patterns: ['horizontal_pull', 'core', 'carry'], legLoad: 2, upperLoad: 2 },
-  football:   { emphasis: ['hamstrings', 'glutes', 'abs', 'calves'], patterns: ['hinge', 'lunge'], legLoad: 2, upperLoad: 0 },
-  running:    { emphasis: ['glutes', 'hamstrings', 'calves', 'abs'], patterns: ['lunge', 'calf'], legLoad: 2, upperLoad: 0 },
-  cycling:    { emphasis: ['back', 'abs', 'glutes', 'chest'], patterns: ['horizontal_pull', 'core'], legLoad: 2, upperLoad: 0 },
-  swimming:   { emphasis: ['back', 'abs', 'glutes', 'shoulders'], patterns: ['horizontal_pull', 'core'], legLoad: 0, upperLoad: 2 },
-  tennis:     { emphasis: ['abs', 'shoulders', 'glutes', 'back'], patterns: ['core', 'lunge'], legLoad: 1, upperLoad: 1 },
-  padel:      { emphasis: ['abs', 'shoulders', 'glutes', 'back'], patterns: ['core', 'lunge'], legLoad: 1, upperLoad: 1 },
-  basketball: { emphasis: ['quads', 'glutes', 'calves', 'abs'], patterns: ['lunge', 'core'], legLoad: 2, upperLoad: 0 },
-  hockey:     { emphasis: ['glutes', 'quads', 'abs', 'hamstrings'], patterns: ['lunge', 'core'], legLoad: 2, upperLoad: 1 },
-  other:      { emphasis: [], patterns: ['core'], legLoad: 1, upperLoad: 1 },
+  ...Object.fromEntries(CATALOG.map(s => [s.id, { emphasis: s.muscles, patterns: s.patterns, legLoad: s.legLoad, upperLoad: s.upperLoad }])),
+  other: { emphasis: [], patterns: ['core'], legLoad: 1, upperLoad: 1 },
 };
 export const SPORT_IDS = Object.keys(SPORTS) as SportId[];
+const sportProfile = (id: SportId): SportProfile => SPORTS[id] ?? SPORTS.other;
 
 const LOAD = { light: 1, moderate: 2, hard: 3 } as const;
 export const sportsOf = (p: Profile): SportCommitment[] => p.sports ?? [];
@@ -44,6 +37,6 @@ export function weeklySportStress(p: Profile) {
 /** Muscle emphasis weights: main sport counts fully, other sports half. */
 export function sportEmphasis(p: Profile): Map<Muscle, number> {
   const m = new Map<Muscle, number>();
-  for (const s of sportsOf(p)) SPORTS[s.sport].emphasis.forEach((mu, i) => m.set(mu, (m.get(mu) ?? 0) + (s.main ? 1 : 0.5) * (1 - i * 0.15)));
+  for (const s of sportsOf(p)) sportProfile(s.sport).emphasis.forEach((mu, i) => m.set(mu, (m.get(mu) ?? 0) + (s.main ? 1 : 0.5) * (1 - i * 0.15)));
   return m;
 }

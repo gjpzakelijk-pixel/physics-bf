@@ -16,8 +16,9 @@ function Scale({ value, onChange, lo, hi }: { value: number; onChange: (v: 1 | 2
 }
 
 export function FeedbackSheet({ open, onClose, onSubmit, defaultCompleted }: { open: boolean; onClose: () => void; onSubmit: (f: Feedback) => void; defaultCompleted: boolean }) {
-  const { t } = useApp();
-  const [f, setF] = useState<Feedback>({ difficulty: 3, energy: 3, completedAll: defaultCompleted, discomfort: false, recovery: 3 });
+  const { t, state } = useApp();
+  const athlete = !!state.profile?.athlete?.enabled;
+  const [f, setF] = useState<Feedback>({ difficulty: 3, energy: 3, completedAll: defaultCompleted, discomfort: false, recovery: 3, sleep: 3 });
   const set = <K extends keyof Feedback>(k: K, v: Feedback[K]) => setF(p => ({ ...p, [k]: v }));
   return (
     <Sheet open={open} onClose={onClose} title={t('fb.title')}>
@@ -26,6 +27,8 @@ export function FeedbackSheet({ open, onClose, onSubmit, defaultCompleted }: { o
         <div><Eyebrow className="mb-2">{t('fb.difficulty')}</Eyebrow><Scale value={f.difficulty} onChange={v => set('difficulty', v)} lo={t('fb.d1')} hi={t('fb.d5')} /></div>
         <div><Eyebrow className="mb-2">{t('fb.energy')}</Eyebrow><Scale value={f.energy} onChange={v => set('energy', v)} lo={t('fb.e1')} hi={t('fb.e5')} /></div>
         <div><Eyebrow className="mb-2">{t('fb.recovery')}</Eyebrow><Scale value={f.recovery} onChange={v => set('recovery', v)} lo={t('fb.r1')} hi={t('fb.r5')} /></div>
+        <div><Eyebrow className="mb-2">{t('fb.sleep')}</Eyebrow><Scale value={f.sleep ?? 3} onChange={v => set('sleep', v)} lo={t('perf.rec.low')} hi={t('perf.rec.good')} /></div>
+        {athlete && <div><Eyebrow className="mb-2">{t('fb.competition')}</Eyebrow><Segmented value={f.competitionSoon ? 1 : 0} onChange={v => set('competitionSoon', v === 1)} options={[{ value: 0, label: t('common.no') }, { value: 1, label: t('common.yes') }]} /></div>}
         <div><Eyebrow className="mb-2">{t('fb.completed')}</Eyebrow><Segmented value={f.completedAll ? 1 : 0} onChange={v => set('completedAll', v === 1)} options={[{ value: 1, label: t('common.yes') }, { value: 0, label: t('common.no') }]} /></div>
         <div><Eyebrow className="mb-2">{t('fb.discomfort')}</Eyebrow><Segmented value={f.discomfort ? 1 : 0} onChange={v => set('discomfort', v === 1)} options={[{ value: 0, label: t('common.no') }, { value: 1, label: t('common.yes') }]} />
           {f.discomfort && <textarea maxLength={500} placeholder={t('fb.discomfort_note')} className={cx(inputCls, 'h-20 py-3 mt-3 resize-none')} value={f.discomfortNote ?? ''} onChange={e => set('discomfortNote', e.target.value)} />}

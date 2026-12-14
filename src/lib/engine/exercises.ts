@@ -1,6 +1,8 @@
 // Validated exercise database. The generator may ONLY select exercises from this list.
 // Every entry is a well-established movement; ids are stable and mirrored in supabase/seed.sql.
 import type { Equipment, Exercise, Location, Muscle, Pattern, PoseKey, Restriction } from './types';
+import { ATHLETIC, type AthleticDef } from './exercises-athletic';
+import { ATHLETIC_2 } from './exercises-athletic-2';
 
 type L = { en: string; nl: string };
 type LL = { en: string[]; nl: string[] };
@@ -27,13 +29,15 @@ const breathFor = (p: Pattern): L =>
   : p === 'horizontal_pull' || p === 'vertical_pull' ? BREATH.pull
   : p === 'squat' || p === 'hinge' || p === 'lunge' ? BREATH.lower
   : p === 'core' || p === 'carry' ? BREATH.core
-  : p === 'conditioning' || p === 'agility' ? BREATH.cardio : p === 'power' ? BREATH.power : p === 'skill' ? BREATH.skill : BREATH.iso;
+  : p === 'mobility' || p === 'balance' ? BREATH.core
+  : p === 'conditioning' || p === 'agility' || p === 'speed' || p === 'reaction' ? BREATH.cardio : p === 'power' ? BREATH.power : p === 'skill' ? BREATH.skill : BREATH.iso;
 
 const BW_LOC: Location[] = ['commercial_gym', 'home_gym', 'home_none', 'outdoor'];
 function locationsFor(eq: Equipment[]): Location[] {
   if (eq.every(e => e === 'bodyweight')) return BW_LOC;
   if (eq.every(e => e === 'bodyweight' || e === 'pullup_bar' || e === 'bands')) return ['commercial_gym', 'home_gym', 'home_none', 'outdoor'];
   if (eq.some(e => e === 'machines' || e === 'cables')) return ['commercial_gym', 'home_gym'];
+  if (eq.every(e => ['bodyweight', 'cones', 'tennis_ball', 'jump_rope', 'agility_ladder', 'balance', 'reaction_lights', 'medball'].includes(e))) return BW_LOC;
   return ['commercial_gym', 'home_gym'];
 }
 
@@ -354,13 +358,92 @@ const D: Def[] = [
     mistakes: { en: ['Rounding the back', 'Bending knees too much'], nl: ['Bolle rug', 'Knieën te veel buigen'] } },
 ];
 
-export const EXERCISES: Exercise[] = D.map(d => ({
-  id: d.id, name: d.name, pattern: d.pattern, primary: d.primary, secondary: d.secondary ?? [],
-  equipment: d.equipment, locations: locationsFor(d.equipment), difficulty: d.difficulty,
-  compound: !!d.compound, contraindications: d.contra ?? [],
-  instructions: d.steps, breathing: d.breathing ?? breathFor(d.pattern), mistakes: d.mistakes,
-  demo: { pose: d.pose, verified: false },
-}));
+// ───────── athletic metadata for the original library (derived; explicit where the pattern alone is ambiguous) ─────────
+const Q_BY_PATTERN: Partial<Record<Pattern, [string[], string[]]>> = {
+  horizontal_push: [['max_strength', 'functional_strength'], ['joint_stability']], vertical_push: [['max_strength', 'functional_strength'], ['shoulder_mobility', 'core_stability']],
+  horizontal_pull: [['functional_strength', 'max_strength'], ['joint_stability', 'grip']], vertical_pull: [['relative_strength', 'max_strength'], ['grip', 'shoulder_mobility']],
+  squat: [['max_strength', 'functional_strength'], ['core_stability', 'ankle_mobility']], hinge: [['max_strength', 'functional_strength'], ['core_stability', 'grip']],
+  lunge: [['functional_strength', 'dynamic_balance'], ['joint_stability', 'hip_mobility']], isolation_arm: [['muscular_endurance'], ['joint_stability']],
+  isolation_shoulder: [['muscular_endurance', 'joint_stability'], ['injury_resilience']], isolation_leg: [['muscular_endurance'], ['joint_stability']],
+  core: [['core_stability'], ['isometric', 'injury_resilience']], calf: [['tendon'], ['joint_stability', 'muscular_endurance']],
+  carry: [['grip', 'core_stability'], ['work_capacity', 'functional_strength']], conditioning: [['work_capacity', 'anaerobic_capacity'], ['aerobic_capacity']],
+  power: [['explosive_power', 'rfd'], ['force_velocity']], skill: [['limb_coordination', 'eye_hand'], ['rotational_power']], agility: [['footwork', 'agility'], ['rhythm', 'change_of_direction']],
+};
+const Q_OVERRIDE: Record<string, [string[], string[]]> = {
+  push_up: [['relative_strength', 'functional_strength'], ['core_stability']], pull_up: [['relative_strength', 'grip'], ['max_strength']], chin_up: [['relative_strength', 'grip'], ['max_strength']],
+  inverted_row: [['relative_strength'], ['core_stability']], dips: [['relative_strength', 'max_strength'], ['joint_stability']],
+  face_pull: [['joint_stability', 'injury_resilience'], ['shoulder_mobility']], band_pull_apart: [['joint_stability', 'shoulder_mobility'], ['injury_resilience']],
+  pallof_press: [['core_stability', 'rotational_power'], ['injury_resilience']], side_plank: [['core_stability', 'isometric'], ['joint_stability']], plank: [['core_stability', 'isometric'], []],
+  bird_dog: [['core_stability', 'movement_control'], ['limb_coordination']], dead_bug: [['core_stability', 'limb_coordination'], ['movement_control']],
+  kb_swing: [['explosive_power', 'functional_strength'], ['work_capacity', 'grip']], hip_thrust: [['max_strength'], ['functional_strength']],
+  farmer_carry: [['grip', 'functional_strength'], ['core_stability', 'work_capacity']], wrist_curl: [['grip'], ['joint_stability']],
+  jump_squat: [['jump', 'explosive_power'], ['reactive_strength']], burpee: [['work_capacity', 'anaerobic_capacity'], ['limb_coordination']],
+  mountain_climber: [['work_capacity', 'core_stability'], ['anaerobic_capacity']], interval_run: [['repeated_sprint', 'anaerobic_capacity'], ['acceleration', 'vo2max']],
+  bike_intervals: [['anaerobic_capacity', 'aerobic_power'], ['vo2max']], rower_intervals: [['aerobic_power', 'anaerobic_capacity'], ['work_capacity']],
+  brisk_walk: [['aerobic_capacity', 'recovery_capacity'], []], jump_rope: [['rhythm', 'footwork'], ['aerobic_capacity', 'reactive_strength']],
+  shadow_boxing: [['limb_coordination', 'aerobic_capacity'], ['footwork', 'rhythm']], box_jump: [['jump', 'explosive_power'], ['rfd']], broad_jump: [['jump', 'explosive_power'], ['acceleration']],
+  med_ball_rotational_throw: [['rotational_power', 'explosive_power'], ['rfd']], med_ball_chest_pass: [['explosive_power', 'rfd'], ['force_velocity']],
+  med_ball_slam: [['explosive_power', 'work_capacity'], ['rfd']], plyo_push_up: [['explosive_power', 'relative_strength'], ['rfd']],
+  heavy_bag_rounds: [['limb_coordination', 'anaerobic_capacity'], ['rotational_power', 'eye_hand']], band_punches: [['rfd', 'limb_coordination'], ['rotational_power']],
+  slip_roll_drill: [['reaction', 'movement_control'], ['limb_coordination']], ladder_in_out: [['footwork', 'limb_coordination'], ['rhythm']],
+  ladder_lateral_shuffle: [['footwork', 'lateral_speed'], ['rhythm']], boxer_footwork: [['footwork', 'dynamic_balance'], ['rhythm']],
+  lateral_shuffle: [['lateral_speed', 'change_of_direction'], ['deceleration']], skater_hops: [['lateral_speed', 'dynamic_balance'], ['reactive_strength']],
+  single_leg_glute_bridge: [['functional_strength', 'joint_stability'], []], bulgarian_split_squat: [['functional_strength', 'dynamic_balance'], ['hip_mobility']],
+};
+const IMPACT: Record<string, 0 | 1 | 2 | 3> = { box_jump: 2, broad_jump: 2, jump_squat: 2, burpee: 1, interval_run: 2, jump_rope: 1, skater_hops: 2, plyo_push_up: 2, lateral_shuffle: 1, mountain_climber: 1 };
+
+/** Athletic exercises whose existing animation is an accurate demonstration; all others show a placeholder. */
+const ACCURATE_POSE = new Set(['trap_bar_deadlift', 'front_squat', 'single_leg_calf_raise', 'weighted_pull_up', 'zone2_bike', 'threshold_bike', 'cadence_drill',
+  'airbike_sprints', 'push_press', 'depth_jump', 'walking_lunge', 'isometric_split_squat', 'box_jump']);
+
+function safetyKeys(e: { pattern: Pattern; contraindications: Restriction[]; impact: number; difficulty: number }): string[] {
+  const k = ['safe.pain'];
+  if (e.impact >= 2) k.push('safe.impact');
+  if (e.pattern === 'speed' || e.pattern === 'agility') k.push('safe.warm');
+  if (e.contraindications.includes('no_overhead')) k.push('safe.overhead');
+  if (e.contraindications.includes('no_spinal_loading') || e.contraindications.includes('no_hip_hinge_loaded')) k.push('safe.spine');
+  if (e.difficulty === 3) k.push('safe.advanced');
+  if (e.pattern === 'skill') k.push('safe.wraps');
+  return k;
+}
+
+function fromAthletic(a: AthleticDef): Exercise {
+  const base = {
+    id: a.id, name: a.name, pattern: a.pattern, primary: a.primary, secondary: a.secondary, equipment: a.equipment, locations: locationsFor(a.equipment),
+    difficulty: a.difficulty, compound: a.compound, contraindications: a.contra, instructions: a.steps, breathing: breathFor(a.pattern), mistakes: a.mistakes,
+    demo: { pose: (ACCURATE_POSE.has(a.id) ? a.pose : 'none') as PoseKey, verified: false },
+    qualities: a.q, qualities2: a.q2, impact: a.impact, regressions: a.reg ? [a.reg] : [], progressions: a.prog ? [a.prog] : [],
+  };
+  return { ...base, safety: safetyKeys({ ...base, contraindications: a.contra }) };
+}
+
+const CORE: Exercise[] = D.map(d => {
+  const [q, q2] = Q_OVERRIDE[d.id] ?? Q_BY_PATTERN[d.pattern] ?? [['functional_strength'], []];
+  const contra = d.contra ?? [];
+  const impact = IMPACT[d.id] ?? 0;
+  const ex: Exercise = {
+    id: d.id, name: d.name, pattern: d.pattern, primary: d.primary, secondary: d.secondary ?? [],
+    equipment: d.equipment, locations: locationsFor(d.equipment), difficulty: d.difficulty,
+    compound: !!d.compound, contraindications: contra,
+    instructions: d.steps, breathing: d.breathing ?? breathFor(d.pattern), mistakes: d.mistakes,
+    demo: { pose: d.pose, verified: false },
+    qualities: q, qualities2: q2, impact, regressions: [], progressions: [], safety: [],
+  };
+  ex.safety = safetyKeys(ex);
+  return ex;
+});
+
+export const EXERCISES: Exercise[] = [...CORE, ...ATHLETIC.map(fromAthletic), ...ATHLETIC_2.map(fromAthletic)];
+
+// Automatic regressions/progressions for entries without explicit ones: same pattern, shared primary muscle, one level easier/harder.
+for (const e of EXERCISES) {
+  const sib = (dd: number) => EXERCISES.filter(x => x.id !== e.id && x.pattern === e.pattern && x.difficulty === e.difficulty + dd && x.primary.some(m => e.primary.includes(m))).slice(0, 2).map(x => x.id);
+  if (!e.regressions.length) e.regressions = sib(-1);
+  if (!e.progressions.length) e.progressions = sib(1);
+}
+
+/** Athletic exercises whose work is given in seconds. */
+export const ATHLETIC_TIMED = [...ATHLETIC, ...ATHLETIC_2].filter(a => a.timed).map(a => a.id);
 
 export const EXERCISE_BY_ID: Record<string, Exercise> = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
 export const getExercise = (id: string): Exercise | undefined => EXERCISE_BY_ID[id];

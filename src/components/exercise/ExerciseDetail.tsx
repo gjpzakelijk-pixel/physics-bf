@@ -1,5 +1,6 @@
 'use client';
 import { checkExercise } from '@/lib/engine/safety';
+import { getExercise } from '@/lib/engine/exercises';
 import { findAlternatives } from '@/lib/engine/replace';
 import type { Exercise, Preference, Prescription } from '@/lib/engine/types';
 import { useApp } from '@/lib/store/app-store';
@@ -50,6 +51,39 @@ export function ExerciseInfo({ ex, rx, showPref = true, onPickAlt }: { ex: Exerc
         <Eyebrow className="mb-2">{t('ex.mistakes')}</Eyebrow>
         <ul className="space-y-1.5">{ex.mistakes[locale].map((m, i) => <li key={i} className="text-[14px] text-white/80 flex gap-2"><span className="text-[#ff8a8a]">✕</span>{m}</li>)}</ul>
       </section>
+      {rx?.why && rx.why.length > 0 && p.athlete?.enabled && (
+        <section className="rounded-2xl bg-lime/10 border border-lime/20 p-4">
+          <Eyebrow className="mb-1.5 text-lime">{t('ex.why_sport')}</Eyebrow>
+          <p className="text-[14px] text-white/85">{t('why.ex', { qs: rx.why.join(','), sport: p.athlete.primarySport })}</p>
+        </section>
+      )}
+      <section className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl bg-graphite p-3"><Eyebrow className="mb-1">{t('ex.difficulty')}</Eyebrow><div className="text-[14px] font-semibold">{'●'.repeat(ex.difficulty)}<span className="text-white/20">{'●'.repeat(3 - ex.difficulty)}</span></div></div>
+        <div className="rounded-2xl bg-graphite p-3"><Eyebrow className="mb-1">{t('ex.impact')}</Eyebrow><div className="text-[14px] font-semibold">{t(`ex.impact_${ex.impact}`)}</div></div>
+      </section>
+      {ex.qualities.length > 0 && (
+        <section>
+          <Eyebrow className="mb-2">{t('ex.qualities')}</Eyebrow>
+          <div className="flex flex-wrap gap-1.5 text-[12px]">
+            {ex.qualities.map(q => <span key={q} className="px-2.5 py-1 rounded-full bg-lime/15 text-lime">{t(`q.${q}`)}</span>)}
+            {ex.qualities2.map(q => <span key={q} className="px-2.5 py-1 rounded-full bg-white/[0.06] text-white/70">{t(`q.${q}`)}</span>)}
+          </div>
+        </section>
+      )}
+      {ex.safety.length > 0 && (
+        <section>
+          <Eyebrow className="mb-2">{t('ex.safety')}</Eyebrow>
+          <ul className="space-y-1.5">{ex.safety.map(k => <li key={k} className="text-[13.5px] text-white/80 flex gap-2"><span className="text-amber-300">!</span>{t(k)}</li>)}</ul>
+        </section>
+      )}
+      {(ex.regressions.length > 0 || ex.progressions.length > 0) && (
+        <section className="space-y-2">
+          {([['ex.regressions', ex.regressions], ['ex.progressions', ex.progressions]] as const).filter(([, l]) => l.length).map(([k, l]) => (
+            <div key={k}><Eyebrow className="mb-1.5">{t(k)}</Eyebrow>
+              <div className="flex flex-wrap gap-1.5">{l.map(id => <button key={id} disabled={!onPickAlt} onClick={() => onPickAlt?.(id)} className="text-[12.5px] px-3 py-1.5 rounded-full bg-graphite border border-line">{getExercise(id)?.name[locale] ?? id}</button>)}</div></div>
+          ))}
+        </section>
+      )}
       <section>
         <Eyebrow className="mb-2">{t('ex.equipment')}</Eyebrow>
         <div className="text-[14px] text-white/80">{ex.equipment.map(e => t(`eq.${e}`)).join(' · ')}</div>

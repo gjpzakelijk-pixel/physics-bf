@@ -24,7 +24,7 @@ export class SupabaseRepository implements Repository {
     const sb = this.sb;
     const prof = await this.must(sb.from('user_profiles').select('*').eq('user_id', this.uid).maybeSingle());
     if (!prof) return null;
-    const [user, goals, prefs, restr, progs, sessions, meas, recs] = await Promise.all([
+    const [user, goals, prefs, restr, progs, sessions, meas, recs, tests] = await Promise.all([
       this.must(sb.from('users').select('plan, locale').eq('id', this.uid).maybeSingle()),
       this.must(sb.from('fitness_goals').select('goal, is_primary')),
       this.must(sb.from('exercise_preferences').select('exercise_id, preference')),
@@ -33,6 +33,8 @@ export class SupabaseRepository implements Repository {
       this.must(sb.from('workout_sessions').select('*, workout_days(client_id), completed_sets(*), user_feedback(*)').order('started_at', { ascending: true })),
       this.must(sb.from('progress_measurements').select('*').order('measured_at')),
       this.must(sb.from('ai_recommendations').select('*').order('created_at', { ascending: false }).limit(100)),
+      // Tolerant: before migration 0006 the table doesn't exist yet — the rest of the app keeps working.
+      sb.from('performance_results').select('*').order('measured_at').then(r => (r.error ? [] : r.data ?? [])),
     ]);
     const p = prof as Row;
     const profile: Profile = {
@@ -46,7 +48,7 @@ export class SupabaseRepository implements Repository {
       restrictions: (restr as Row[]).filter(r => r.restriction).map(r => r.restriction as Restriction),
       excludedExercises: (restr as Row[]).filter(r => r.excluded_exercise_id).map(r => r.excluded_exercise_id),
       restrictionNotes: (restr as Row[]).find(r => r.note)?.note ?? '',
-      sports: p.sports ?? [], cardio: p.cardio ?? 'normal', emphasis: p.emphasis ?? [],
+      sports: p.sports ?? [], cardio: p.cardio ?? 'normal', emphasis: p.emphasis ?? [], athlete: p.athlete ?? undefined,
       locale: ((user as Row | null)?.locale ?? 'nl') as Profile['locale'], units: 'metric',
     };
     const prog = (progs as Row[])[0];
@@ -54,15 +56,15 @@ export class SupabaseRepository implements Repository {
     if (prog) {
       program = {
         id: prog.id, createdAt: prog.created_at, split: prog.split, style: prog.style, weeks: prog.weeks, seed: Number(prog.seed),
-        version: prog.version, rationale: prog.rationale, adjustments: prog.adjustments ?? [],
+        version: prog.version, rationale: prog.rationale, adjustments: prog.adjustments ?? [], phases: prog.phases ?? undefined,
         days: (prog.workout_days as Row[]).sort((a, b) => a.week - b.week || a.weekday - b.weekday).map(d => {
           this.dayUuid.set(d.client_id, d.id);
           return {
             id: d.client_id, week: d.week, weekday: d.weekday, title: d.title, focus: d.focus, warmup: d.warmup, cooldown: d.cooldown,
-            estMinutes: d.est_minutes, deload: d.deload || undefined,
+            estMinutes: d.est_minutes, deload: d.deload || undefined, phase: d.phase ?? undefined, flag: d.flag ?? undefined,
             exercises: (d.workout_exercises as Row[]).sort((a, b) => a.position - b.position).map(e => ({
               exerciseId: e.exercise_id, sets: e.sets, repsMin: e.reps_min, repsMax: e.reps_max, restSec: e.rest_sec, rpe: +e.rpe,
-              timed: e.timed || undefined, priority: e.priority || undefined, note: e.note ?? undefined,
+              timed: e.timed || undefined, priority: e.priority || undefined, note: e.note ?? undefined, block: e.block ?? undefined, why: e.why ?? undefined,
             })),
           };
         }),
@@ -83,11 +85,12 @@ export class SupabaseRepository implements Repository {
         sets: (s.completed_sets as Row[]).map(x => ({ exerciseId: x.exercise_id, setIndex: x.set_index, reps: x.reps, kg: +x.weight_kg, completed: x.completed, at: x.logged_at })),
         feedback: (() => {
           const f = Array.isArray(s.user_feedback) ? s.user_feedback[0] : s.user_feedback; // 1:1 relations come back as an object
-          return f ? { difficulty: f.difficulty, energy: f.energy, completedAll: f.completed_all, discomfort: f.discomfort, discomfortNote: f.discomfort_note ?? undefined, recovery: f.recovery } : undefined;
+          return f ? { difficulty: f.difficulty, energy: f.energy, completedAll: f.completed_all, discomfort: f.discomfort, discomfortNote: f.discomfort_note ?? undefined, recovery: f.recovery, sleep: f.sleep ?? undefined, competitionSoon: f.competition_soon ?? undefined } : undefined;
         })(),
       })),
       measurements: (meas as Row[]).filter(m => m.weight_kg != null).map(m => ({ at: m.measured_at, weightKg: +m.weight_kg })),
       photos,
+      tests: (tests as Row[]).map(r => ({ id: r.id, testId: r.test_id, value: +r.value, at: r.measured_at, source: r.source, note: r.note ?? undefined })),
       recommendations: (recs as Row[]).map(r => ({ id: r.id, at: r.created_at, source: r.source, prompt: r.prompt, actions: r.actions, reasons: r.reasons, status: r.status })),
     };
   }
@@ -98,7 +101,7 @@ export class SupabaseRepository implements Repository {
     await this.must(sb.from('user_profiles').upsert({
       user_id: uid, name: p.name, age: p.age, height_cm: p.heightCm, weight_kg: p.weightKg, target_weight_kg: p.targetWeightKg,
       experience: p.experience, activity: p.activity, days_per_week: p.daysPerWeek, preferred_days: p.preferredDays, rest_days: p.restDays,
-      minutes_per_workout: p.minutesPerWorkout, location: p.location, equipment: p.equipment, priority_muscles: p.priorityMuscles, sports: p.sports ?? [], cardio: p.cardio ?? 'normal', emphasis: p.emphasis ?? [], updated_at: new Date().toISOString(),
+      minutes_per_workout: p.minutesPerWorkout, location: p.location, equipment: p.equipment, priority_muscles: p.priorityMuscles, sports: p.sports ?? [], cardio: p.cardio ?? 'normal', emphasis: p.emphasis ?? [], ...(p.athlete ? { athlete: p.athlete } : {}), updated_at: new Date().toISOString(),
     }));
     await this.must(sb.from('users').update({ locale: p.locale }).eq('id', uid));
     await this.must(sb.from('fitness_goals').delete().eq('user_id', uid));
@@ -121,17 +124,17 @@ export class SupabaseRepository implements Repository {
     const sb = this.sb, uid = this.uid;
     const row = await this.must(sb.from('workout_programs').insert({
       user_id: uid, split: prog.split, style: prog.style, weeks: prog.weeks, seed: prog.seed, version: prog.version,
-      rationale: prog.rationale, adjustments: prog.adjustments, is_active: false,
+      rationale: prog.rationale, adjustments: prog.adjustments, ...(prog.phases ? { phases: prog.phases } : {}), is_active: false,
     }).select('id').single()) as Row;
     const days = await this.must(sb.from('workout_days').insert(prog.days.map(d => ({
       program_id: row.id, user_id: uid, client_id: d.id, week: d.week, weekday: d.weekday, title: d.title, focus: d.focus,
-      warmup: d.warmup, cooldown: d.cooldown, est_minutes: Math.round(d.estMinutes), deload: !!d.deload,
+      warmup: d.warmup, cooldown: d.cooldown, est_minutes: Math.round(d.estMinutes), deload: !!d.deload, ...(prog.phases ? { phase: d.phase ?? null, flag: d.flag ?? null } : {}),
     }))).select('id, client_id')) as Row[];
     const map = new Map(days.map(d => [d.client_id as string, d.id as string]));
     const exRows = prog.days.flatMap(d => d.exercises.map((e, i) => ({
       day_id: map.get(d.id), user_id: uid, position: i, exercise_id: e.exerciseId, sets: Math.max(1, Math.round(e.sets)),
       reps_min: Math.round(e.repsMin), reps_max: Math.round(Math.max(e.repsMin, e.repsMax)),
-      rest_sec: Math.round(e.restSec), rpe: Math.round(e.rpe * 10) / 10, timed: !!e.timed, priority: !!e.priority, note: e.note ?? null,
+      rest_sec: Math.round(e.restSec), rpe: Math.round(e.rpe * 10) / 10, timed: !!e.timed, priority: !!e.priority, note: e.note ?? null, ...(prog.phases ? { block: e.block ?? null, why: e.why ?? null } : {}),
     })));
     if (exRows.length) await this.must(sb.from('workout_exercises').insert(exRows));
     await this.must(sb.from('workout_programs').update({ is_active: false }).eq('user_id', uid).eq('is_active', true));
@@ -151,7 +154,7 @@ export class SupabaseRepository implements Repository {
     if (s.feedback) {
       const f = s.feedback;
       await this.must(sb.from('user_feedback').upsert({ user_id: uid, session_id: s.id, difficulty: f.difficulty, energy: f.energy, completed_all: f.completedAll,
-        discomfort: f.discomfort, discomfort_note: f.discomfortNote ?? null, recovery: f.recovery }, { onConflict: 'session_id' }));
+        discomfort: f.discomfort, discomfort_note: f.discomfortNote ?? null, recovery: f.recovery, ...(f.sleep ? { sleep: f.sleep, competition_soon: !!f.competitionSoon } : {}) }, { onConflict: 'session_id' }));
     }
     if (s.status === 'finished') {
       const prs = computePRs([s]);
@@ -187,6 +190,11 @@ export class SupabaseRepository implements Repository {
     }));
   }
 
+  async saveTest(r: AppState['tests'][number]) {
+    await this.must(this.sb.from('performance_results').upsert({ id: r.id, user_id: this.uid, test_id: r.testId, value: r.value, source: r.source, note: r.note ?? null, measured_at: r.at }));
+  }
+  async deleteTest(id: string) { await this.must(this.sb.from('performance_results').delete().eq('id', id)); }
+
   async saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>) {
     const { plan: _plan, ...rest } = meta; // plan is server-controlled (Stripe webhook) — never written from the client
     localStorage.setItem(metaKey(this.uid), JSON.stringify(rest));
@@ -198,6 +206,7 @@ export class SupabaseRepository implements Repository {
     if (s.program) await this.saveProgram(s.program);
     for (const x of s.sessions) await this.saveSession({ ...x, id: /^[0-9a-f-]{36}$/.test(x.id) ? x.id : crypto.randomUUID() });
     for (const m of s.measurements) await this.saveMeasurement(m);
+    for (const r of s.tests ?? []) await this.saveTest({ ...r, id: /^[0-9a-f-]{36}$/.test(r.id) ? r.id : crypto.randomUUID() });
     for (const ph of s.photos) if (ph.url.startsWith('data:')) await this.savePhoto(ph.url);
     await this.saveMeta(s);
   }

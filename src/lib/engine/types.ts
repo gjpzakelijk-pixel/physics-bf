@@ -11,7 +11,9 @@ export type Location = 'commercial_gym' | 'home_gym' | 'home_none' | 'outdoor';
 export type Equipment =
   | 'dumbbells' | 'barbell' | 'cables' | 'bands' | 'kettlebells'
   | 'machines' | 'pullup_bar' | 'bodyweight' | 'bench'
-  | 'medball' | 'plyo_box' | 'agility_ladder' | 'heavy_bag';
+  | 'medball' | 'plyo_box' | 'agility_ladder' | 'heavy_bag'
+  | 'trap_bar' | 'cones' | 'treadmill' | 'airbike' | 'rower' | 'skierg' | 'bike' | 'sled' | 'jump_rope'
+  | 'balance' | 'reaction_lights' | 'tennis_ball';
 
 export type Muscle =
   | 'chest' | 'back' | 'shoulders' | 'biceps' | 'triceps' | 'forearms'
@@ -21,7 +23,8 @@ export type Pattern =
   | 'horizontal_push' | 'vertical_push' | 'horizontal_pull' | 'vertical_pull'
   | 'squat' | 'hinge' | 'lunge' | 'isolation_arm' | 'isolation_shoulder'
   | 'isolation_leg' | 'core' | 'calf' | 'carry' | 'conditioning'
-  | 'power' | 'skill' | 'agility';   // explosive work, sport technique (boxing), footwork & coordination
+  | 'power' | 'skill' | 'agility'    // explosive work, sport technique (boxing), footwork & coordination
+  | 'speed' | 'reaction' | 'balance' | 'mobility';
 
 /** Joints / movements a user can flag as restricted. Hard constraints. */
 export type Restriction =
@@ -29,9 +32,8 @@ export type Restriction =
   | 'no_wrist_loading' | 'no_hip_hinge_loaded' | 'no_running' | 'no_grip_heavy'
   | 'no_lying_flat';
 
-export type SportId =
-  | 'boxing' | 'kickboxing' | 'mma' | 'football' | 'running' | 'cycling' | 'swimming'
-  | 'tennis' | 'padel' | 'basketball' | 'hockey' | 'other';
+/** Any id from performance/catalog.ts (50 sports) or 'other'. Kept as string so new sports need no type changes. */
+export type SportId = string;
 export type SportIntensity = 'light' | 'moderate' | 'hard';
 /** A sport the user practises outside the gym. Used to schedule and dose gym work around it. */
 export interface SportCommitment { sport: SportId; days: Weekday[]; intensity: SportIntensity; main?: boolean }
@@ -63,6 +65,15 @@ export interface Exercise {
   mistakes: { en: string[]; nl: string[] };
   /** Pose keyframes used by the SVG demonstration. */
   demo: DemoSpec;
+  /** Athletic qualities this exercise trains (primary first) — see performance/qualities.ts */
+  qualities: string[];
+  qualities2: string[];
+  /** Impact / landing stress: 0 none … 3 high (depth jumps, max sprints). */
+  impact: 0 | 1 | 2 | 3;
+  regressions: string[];   // easier exercise ids
+  progressions: string[];  // harder exercise ids
+  /** i18n keys of safety notes that apply */
+  safety: string[];
 }
 
 export interface DemoSpec {
@@ -74,7 +85,8 @@ export interface DemoSpec {
 export type PoseKey =
   | 'press_flat' | 'press_overhead' | 'row' | 'pulldown' | 'pullup' | 'squat' | 'hinge'
   | 'lunge' | 'curl' | 'triceps' | 'raise' | 'plank' | 'crunch' | 'calf' | 'pushup'
-  | 'carry' | 'bridge' | 'legext' | 'legcurl' | 'jump' | 'dip' | 'fly' | 'punch' | 'bike';
+  | 'carry' | 'bridge' | 'legext' | 'legcurl' | 'jump' | 'dip' | 'fly' | 'punch' | 'bike'
+  | 'none';   // no verified animation yet: the UI shows a clear placeholder + step-by-step text
 
 export interface Profile {
   name: string;
@@ -99,6 +111,8 @@ export interface Profile {
   sports?: SportCommitment[];
   cardio?: 'less' | 'normal' | 'more';
   emphasis?: Emphasis[];            // extra training qualities the user asked for // how much conditioning work the user wants in the gym program      // other sports / main sport (optional, older profiles have none)
+  /** Sports Performance profile (optional; absent = regular fitness program) */
+  athlete?: import('./performance/athlete').AthleteProfile;
   excludedExercises: string[];      // explicit "cannot perform"
   locale: 'en' | 'nl';
   units: 'metric';
@@ -115,6 +129,10 @@ export interface Prescription {
   priority?: boolean;     // trains a muscle the user prioritised
   suggestedKg?: number;   // from history; undefined if unknown
   note?: string;
+  /** sports-performance block this exercise belongs to (reaction, power, strength, sport, conditioning, mobility) */
+  block?: 'reaction' | 'power' | 'strength' | 'sport' | 'conditioning' | 'mobility';
+  /** athletic qualities (max 2) that make this exercise relevant for the athlete's sport */
+  why?: string[];
 }
 
 export interface WorkoutDay {
@@ -128,6 +146,10 @@ export interface WorkoutDay {
   exercises: Prescription[];
   cooldown: string[];
   estMinutes: number;
+  /** periodisation phase of this week (sports performance) */
+  phase?: string;
+  /** competition / match-day adjustment of this day */
+  flag?: string;
 }
 
 export interface Program {
@@ -141,6 +163,8 @@ export interface Program {
   rationale: Note[];      // i18n keys + params: human explanation of every decision
   version: number;
   adjustments: AdjustmentLog[];
+  /** sports performance: phase per week range */
+  phases?: { phase: string; from: number; to: number }[];
 }
 
 export interface AdjustmentLog {
@@ -178,6 +202,8 @@ export interface Feedback {
   discomfort: boolean;
   discomfortNote?: string;
   recovery: 1 | 2 | 3 | 4 | 5;    // 1 very sore .. 5 fully recovered
+  sleep?: 1 | 2 | 3 | 4 | 5;      // 1 very poor .. 5 very good
+  competitionSoon?: boolean;
 }
 
 export interface Measurement { at: string; weightKg: number }
