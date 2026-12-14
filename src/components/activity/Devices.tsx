@@ -48,7 +48,7 @@ export function Devices({ toast }: { toast: (m: string) => void }) {
     }
     toast(n ? t('dev.reconnected', { n }) : t('dev.reconnect_none'));
   };
-  const testSound = async () => { await TA.unlock(st.timer?.pack ?? 'classic', st.timer?.mixMusic ?? true); TA.setMuted(false); TA.setVolume(st.timer?.volume ?? 0.9); await TA.play(st.timer?.pack ?? 'classic', 'bell'); TA.say(t('dev.test_voice'), locale, 1.2); };
+  const testSound = async () => { await TA.unlock(st.timer?.pack ?? 'classic', st.timer?.mixMusic ?? false); TA.setMuted(false); TA.setVolume(st.timer?.volume ?? 0.9); await TA.play(st.timer?.pack ?? 'classic', 'bell'); TA.say(t('dev.test_voice'), locale, 1.2); };
   const ago = (at: number) => (at ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null);
   const [open, setOpen] = useState<string | null>(null);
   const [log, setLog] = useState<{ ok: boolean; text: string }[]>([]);

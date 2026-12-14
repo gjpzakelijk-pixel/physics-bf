@@ -29,7 +29,7 @@ export function defaultTimerPrefs(sport: ActivitySport = 'boxing', rounds?: { n:
   const base = BUILTIN_PRESETS.find(p => p.id === 'amateur')!;
   const cfg: TimerConfig = { ...base.cfg, blocks: [{ id: uid(), name: '', rounds: rounds?.n ?? 3, workSec: (rounds?.min ?? 3) * 60, restSec: 60 }] };
   return { cfg, presetId: 'amateur', sport, sessionType: 'bag', pack: 'classic', mode: 'both', volume: 0.9, warn30: false, warn10: true, countWork: false,
-    spokenCount: false, vibrate: true, mixMusic: true, colors: defaultTimerColors(), presets: [] };
+    spokenCount: false, vibrate: true, mixMusic: false, colors: defaultTimerColors(), presets: [], audioV: 2 };
 }
 
 interface Rec { clock: Clock; prefs: TimerPrefs; samples: Sample[]; marks: Mark[]; open: { kind: Phase['kind']; round?: number; start: number } | null; rpe: (number | undefined)[]; startedIso: string; savedAt: number; device?: string }
@@ -47,7 +47,7 @@ export function RoundTimer({ onDone, resumeRec }: { onDone: (a: Activity) => voi
   const ath = p.athlete;
   const initial = useMemo<TimerPrefs>(() => {
     const d = defaultTimerPrefs(ath?.primarySport === 'mma' ? 'mma' : ath?.primarySport === 'kickboxing' ? 'kickboxing' : ath?.primarySport === 'muay_thai' ? 'muay_thai' : 'boxing', ath?.rounds);
-    return st.timer ? { ...d, ...st.timer, colors: { ...d.colors, ...st.timer.colors }, cfg: sanitize(st.timer.cfg) } : d;
+    return st.timer ? { ...d, ...st.timer, mixMusic: (st.timer as any).audioV === 2 ? st.timer.mixMusic : false, audioV: 2, colors: { ...d.colors, ...st.timer.colors }, cfg: sanitize(st.timer.cfg) } as TimerPrefs : d;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [pr, setPr] = useState<TimerPrefs>(initial);
   const [running, setRunning] = useState<Rec | null>(resumeRec ?? null);
@@ -159,6 +159,7 @@ export function RoundTimer({ onDone, resumeRec }: { onDone: (a: Activity) => voi
         <p className="text-[11.5px] text-mute">{t('tm.music_note')}</p>
         <Button variant="soft" size="sm" onClick={() => preview('bell')}><Volume2 size={15} />{t('tm.test')}</Button>
         <p className="text-[11.5px] text-mute">{t('tm.bt_audio_note')}</p>
+        <p className="text-[11.5px] text-white/60">{t('tm.no_sound_help')}</p>
       </div>
 
       <div>
@@ -314,14 +315,18 @@ function TimerRun({ rec, resumed, onExit }: { rec: Rec; resumed: boolean; onExit
       fire(dueCues(c, n, cueSt.current, pr), c);
       record(c, n);
       setNow(n);
+      if (!c.done && pr.mode !== 'voice' && !A.isMuted()) setAudioBlocked(A.audioState() !== 'running');
       if (c.done && !ended.current) { ended.current = true; finish(c, false); }
     };
     const iv = setInterval(tick, 100);
     const sv = setInterval(() => save(clockRef.current), 3000);
     const vis = () => { if (document.visibilityState === 'hidden') save(clockRef.current); else { tick(); reqWake(); } };
     document.addEventListener('visibilitychange', vis);
+    // any tap on the timer re-activates audio that iOS suspended (calls, Siri, background, PWA bugs)
+    const tap = () => { if (A.audioState() !== 'running') A.unlock(pr.pack, pr.mixMusic).then(() => A.setVolume(pr.volume)); };
+    document.addEventListener('pointerdown', tap, true);
     tick();
-    return () => { clearInterval(iv); clearInterval(sv); document.removeEventListener('visibilitychange', vis); };
+    return () => { clearInterval(iv); clearInterval(sv); document.removeEventListener('visibilitychange', vis); document.removeEventListener('pointerdown', tap, true); A.release(); };
   }, []); // eslint-disable-line
 
   useEffect(() => { const h = (e: BeforeUnloadEvent) => { save(clockRef.current); e.preventDefault(); e.returnValue = ''; }; window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h); }, []); // eslint-disable-line

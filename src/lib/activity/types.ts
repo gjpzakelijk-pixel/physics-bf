@@ -85,7 +85,7 @@ export interface TimerPrefs {
   cfg: TimerConfig; presetId: string; sport: ActivitySport; sessionType: string;
   pack: 'classic' | 'fight' | 'digital'; mode: 'sounds' | 'voice' | 'both'; volume: number;
   warn30: boolean; warn10: boolean; countWork: boolean; spokenCount: boolean; vibrate: boolean; mixMusic: boolean;
-  colors: TimerColors; presets: TimerPreset[];
+  colors: TimerColors; presets: TimerPreset[]; audioV?: number;
 }
 export const defaultTimerColors = (): TimerColors => ({ prep: '#F5C542', warmup: '#F5C542', work: '#34C759', last10: '#FF9F0A', rest: '#FF453A', cooldown: '#8ED1FC' });
 

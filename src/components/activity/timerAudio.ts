@@ -12,13 +12,37 @@ const AC = () => (typeof window !== 'undefined' ? (window as any).AudioContext |
 const OAC = () => (typeof window !== 'undefined' ? (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext : undefined);
 
 let ctx: AudioContext | null = null;
+function newContext(A: any) { ctx = new A(); master = ctx!.createGain(); master!.connect(ctx!.destination); master!.gain.value = muted ? 0 : volume; }
 let master: GainNode | null = null;
 const cache = new Map<string, AudioBuffer>();
 let volume = 0.9;
 let muted = false;
 
-/** Ambient = mixes with Spotify/Apple Music instead of stopping it (Safari 16.4+; ignored elsewhere). */
-function setSession(type: 'ambient' | 'auto') { try { const s = (navigator as any).audioSession; if (s) s.type = type; } catch { /* unsupported */ } }
+/**
+ * iOS routes Web Audio to the *ringer* channel by default, so the side silent switch mutes it completely.
+ * 'playback' puts it on the media channel (audible in silent mode, but iOS pauses other music);
+ * 'ambient' mixes with Spotify/Apple Music but obeys the silent switch. Safari 16.4+; ignored elsewhere.
+ */
+function setSession(type: 'ambient' | 'playback') { try { const s = (navigator as any).audioSession; if (s) s.type = type; } catch { /* unsupported */ } }
+
+/** Older iOS without navigator.audioSession: a looping silent <audio> element moves Web Audio to the media channel. */
+let keepAlive: HTMLAudioElement | null = null;
+function silentWav(): string {
+  const n = 4000, b = new ArrayBuffer(44 + n), v = new DataView(b);
+  const w = (o: number, str: string) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  let bin = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
+  return `data:audio/wav;base64,${btoa(bin)}`;
+}
+function startKeepAlive() {
+  try {
+    if (!keepAlive) { keepAlive = new Audio(silentWav()); keepAlive.loop = true; (keepAlive as any).playsInline = true; keepAlive.setAttribute('x-webkit-airplay', 'deny'); }
+    keepAlive.play().catch(() => { /* needs a gesture; retried on next tap */ });
+  } catch { /* ignore */ }
+}
+export function release() { try { keepAlive?.pause(); } catch { /* ignore */ } }
 
 // ---------------------------------------------------------------- synthesis (offline render)
 
@@ -78,7 +102,7 @@ const RECIPES: Record<SoundPack, Record<SoundName, [number, Draw]>> = {
     bell: [3, (c, o) => bell(c, o, 0, 820, 2.8)],
     bell3: [4.2, (c, o) => { for (const t of [0, 0.7, 1.4]) bell(c, o, t, 820, 2.6, 0.5); }],
     clap3: [0.8, (c, o) => { for (const t of [0, 0.22, 0.44]) clap(c, o, t); }],
-    tick: [0.2, (c, o) => tone(c, o, 0, 1000, 0.09, 'sine', 0.55)],
+    tick: [0.25, (c, o) => { tone(c, o, 0, 1500, 0.13, 'triangle', 0.9); tone(c, o, 0, 3000, 0.06, 'sine', 0.25); }],
     warn: [0.6, (c, o) => { clap(c, o, 0, 0.85); }],
     start_long: [3, (c, o) => bell(c, o, 0, 820, 2.8)],
     blip: [0.15, (c, o) => tone(c, o, 0, 1200, 0.06, 'sine', 0.4)],
@@ -87,7 +111,7 @@ const RECIPES: Record<SoundPack, Record<SoundName, [number, Draw]>> = {
     bell: [3.6, (c, o) => { bell(c, o, 0, 640, 3.4, 0.7, [1, 2.0, 2.92, 4.2, 5.5, 7.1, 8.9], 2.2); }],
     bell3: [5, (c, o) => { for (const t of [0, 0.85, 1.7]) bell(c, o, t, 640, 3.1, 0.6, [1, 2.0, 2.92, 4.2, 5.5, 7.1, 8.9], 2.2); }],
     clap3: [0.9, (c, o) => { for (const t of [0, 0.25, 0.5]) clap(c, o, t, 0.9); }],
-    tick: [0.2, (c, o) => tone(c, o, 0, 880, 0.1, 'triangle', 0.6)],
+    tick: [0.25, (c, o) => { tone(c, o, 0, 1300, 0.14, 'triangle', 0.9); tone(c, o, 0, 2600, 0.06, 'sine', 0.25); }],
     warn: [0.6, (c, o) => { clap(c, o, 0, 0.8); clap(c, o, 0.16, 0.8); }],
     start_long: [4.3, (c, o) => { bell(c, o, 0, 640, 3.4, 0.7, [1, 2.0, 2.92, 4.2, 5.5, 7.1, 8.9], 2.2); bell(c, o, 0.55, 640, 3.2, 0.6, [1, 2.0, 2.92, 4.2, 5.5, 7.1, 8.9], 2.2); }],
     blip: [0.15, (c, o) => tone(c, o, 0, 1000, 0.06, 'triangle', 0.45)],
@@ -96,7 +120,7 @@ const RECIPES: Record<SoundPack, Record<SoundName, [number, Draw]>> = {
     bell: [0.8, (c, o) => tone(c, o, 0, 1400, 0.7, 'square', 0.22)],
     bell3: [2, (c, o) => { for (const t of [0, 0.55, 1.1]) tone(c, o, t, 1400, 0.4, 'square', 0.22); }],
     clap3: [0.7, (c, o) => { for (const t of [0, 0.2, 0.4]) tone(c, o, t, 2000, 0.1, 'square', 0.2); }],
-    tick: [0.2, (c, o) => tone(c, o, 0, 1000, 0.12, 'square', 0.2)],
+    tick: [0.25, (c, o) => tone(c, o, 0, 1500, 0.14, 'square', 0.35)],
     warn: [0.5, (c, o) => { tone(c, o, 0, 1600, 0.12, 'square', 0.2); tone(c, o, 0.2, 1600, 0.12, 'square', 0.2); }],
     start_long: [0.8, (c, o) => tone(c, o, 0, 1600, 0.7, 'square', 0.22)],
     blip: [0.15, (c, o) => tone(c, o, 0, 1800, 0.05, 'square', 0.18)],
@@ -120,12 +144,17 @@ async function buffer(pack: SoundPack, name: SoundName) {
 }
 
 /** Call from the Start tap (user gesture): creates/resumes the audio context and pre-renders the pack. */
-export async function unlock(pack: SoundPack, mixWithMusic = true) {
+export async function unlock(pack: SoundPack, mixWithMusic = false) {
   const A = AC(); if (!A) return false;
-  setSession(mixWithMusic ? 'ambient' : 'auto');
-  if (!ctx) { ctx = new A(); master = ctx!.createGain(); master!.connect(ctx!.destination); }
+  setSession(mixWithMusic ? 'ambient' : 'playback');
+  if (!mixWithMusic) startKeepAlive();
+  if (!ctx || (ctx.state as string) === 'closed') newContext(A);
   master!.gain.value = muted ? 0 : volume;
-  try { if (ctx!.state !== 'running') await ctx!.resume(); } catch { /* ignore */ }
+  if (ctx!.state !== 'running') {
+    // iOS home-screen apps sometimes leave the context 'interrupted' and resume() never settles → start a fresh one
+    const ok = await Promise.race([ctx!.resume().then(() => true, () => false), new Promise<boolean>(r => setTimeout(() => r(false), 800))]);
+    if (!ok || (ctx!.state as string) !== 'running') { try { ctx!.close(); } catch { /* ignore */ } newContext(A); try { await ctx!.resume(); } catch { /* ignore */ } }
+  }
   // a silent buffer inside the gesture unlocks iOS output
   try { const s = ctx!.createBufferSource(); s.buffer = ctx!.createBuffer(1, 1, 22050); s.connect(master!); s.start(); } catch { /* ignore */ }
   try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis?.speak(u); } catch { /* no speech */ }
