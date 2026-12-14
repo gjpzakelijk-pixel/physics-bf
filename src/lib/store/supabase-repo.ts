@@ -216,7 +216,7 @@ export class SupabaseRepository implements Repository {
     await this.must(this.sb.from('activities').upsert({
       id: a.id, user_id: this.uid, sport: a.sport, name: a.name, started_at: a.startedAt, tz: a.tz ?? null, source: a.source, device: a.device ?? null,
       duration_sec: a.durationSec, moving_sec: a.movingSec, distance_m: a.distanceM, elev_gain_m: a.elevGainM, elev_loss_m: a.elevLossM,
-      stats: { avgHr, maxHr, minHr, avgCad, avgPwr, maxPwr, calories, caloriesQuality }, laps: a.laps, rounds: a.rounds ?? null, combat: a.combat ?? null, pool: a.pool ?? null,
+      stats: { avgHr, maxHr, minHr, avgCad, avgPwr, maxPwr, calories, caloriesQuality, mobility: a.mobility ?? null }, laps: a.laps, rounds: a.rounds ?? null, combat: a.combat ?? null, pool: a.pool ?? null,
       is_private: a.isPrivate, quality: a.quality, dedup_key: a.dedupKey, notes: a.notes ?? null, rpe: a.rpe ?? null, bests: a.bests ?? null, zone_sec: a.zoneSec ?? null,
       ...(samplesLoaded === false ? {} : { samples }),
     }));

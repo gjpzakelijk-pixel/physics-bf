@@ -8,12 +8,17 @@ import { useApp, type CoachMode } from '@/lib/store/app-store';
 import { motion } from '@/ui/motion';
 import { Bot, Check, Mic, Send, Sparkles, X } from '@/ui/icons';
 import { Button, Eyebrow, H1, cx } from '@/ui/primitives';
+import { generateRoutine, parseMobilityRequest, profileEquipment, routineSeconds, type Routine } from '@/lib/engine/mobility';
+import { Play } from '@/ui/icons';
+import { mobBus, useMobility } from '../mobility/mobStore';
+import { doseText } from '../mobility/MobUI';
 
-interface Msg { id: string; role: 'user' | 'coach'; text?: string; notes?: Note[]; proposal?: Proposal; mode?: CoachMode; status?: 'open' | 'applied' | 'rejected'; prompt?: string }
+interface Msg { id: string; role: 'user' | 'coach'; text?: string; notes?: Note[]; proposal?: Proposal; mode?: CoachMode; status?: 'open' | 'applied' | 'rejected'; prompt?: string; mob?: Routine }
 
 export function Coach() {
   const { t, locale, state, askCoach, applyProposal, rejectProposal, canAdjust } = useApp();
   const [msgs, setMsgs] = useState<Msg[]>([{ id: 'hello', role: 'coach', notes: [{ key: 'coach.hello', params: { name: state.profile?.name ?? '' } }] }]);
+  const { mob, ex } = useMobility();
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -46,6 +51,15 @@ export function Coach() {
     const q = text.trim(); if (!q || busy) return;
     setInput(''); setBusy(true);
     setMsgs(m => [...m, { id: crypto.randomUUID(), role: 'user', text: q }]);
+    // Warm-up / cool-down / stretching requests are built on the device from the exercise library (no AI call needed).
+    const req = state.profile ? parseMobilityRequest(q) : null;
+    if (req && state.profile) {
+      const p = state.profile;
+      const g = generateRoutine({ ...req, goals: p.goals, restrictions: p.restrictions, equipment: profileEquipment(p), favorites: mob.favorites, custom: mob.custom, seed: msgs.length + 1 });
+      const routine = { ...g.routine, id: `gen_${crypto.randomUUID().slice(0, 8)}`, name: `${t(`mob.phase.${req.phase}`)} · ${t(`mob.tt.${req.type}`)} · ${req.minutes} min` };
+      setMsgs(m => [...m, { id: crypto.randomUUID(), role: 'coach', notes: [{ key: 'mob.coach_reply', params: { n: routine.items.length, m: Math.max(1, Math.round(routineSeconds(routine, mob.custom) / 60)) } }, ...g.why], mob: routine, mode: 'simulated' }]);
+      setBusy(false); return;
+    }
     try {
       const r = await askCoach(q);
       setMsgs(m => [...m, { id: crypto.randomUUID(), role: 'coach', notes: r.notes, proposal: r.proposal, mode: r.mode, status: r.proposal ? 'open' : undefined, prompt: q }]);
@@ -93,6 +107,16 @@ export function Coach() {
                       {m.mode && <div className="text-[10px] uppercase tracking-wider text-mute">{m.mode === 'live' ? t('mode.live') : t('mode.simulated')}</div>}
                     </div>
                   </div>
+                  {m.mob && (
+                    <div className="ml-9 rounded-[20px] border border-lime/40 bg-lime/[0.05] p-4">
+                      <div className="flex items-center gap-1.5 text-lime text-[11px] font-bold uppercase tracking-[0.14em]"><Sparkles size={13} />{m.mob.name}</div>
+                      <ol className="mt-2 space-y-1">{m.mob.items.map((it, i) => { const e = ex(it.exId); return e ? <li key={it.uid} className="flex justify-between gap-3 text-[13px]"><span><span className="text-mute mr-1">{i + 1}.</span>{e.name[locale]}</span><span className="text-mute shrink-0">{doseText(t, it, e.sides)}</span></li> : null; })}</ol>
+                      <div className="flex gap-2 mt-3">
+                        <Button size="sm" onClick={() => mobBus.open({ kind: 'player', routine: m.mob! })}><Play size={14} fill="currentColor" />{t('mob.start')}</Button>
+                        <Button size="sm" variant="soft" onClick={() => mobBus.open({ kind: 'editor', routine: m.mob! })}>{t('mob.edit_save')}</Button>
+                      </div>
+                    </div>
+                  )}
                   {m.proposal && (
                     <div className="ml-9 rounded-[20px] border border-lime/40 bg-lime/[0.05] p-4">
                       <div className="flex items-center gap-1.5 text-lime text-[11px] font-bold uppercase tracking-[0.14em]"><Sparkles size={13} />{t('coach.proposal')}</div>

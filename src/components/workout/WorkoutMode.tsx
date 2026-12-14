@@ -16,6 +16,8 @@ import { ExerciseInfo } from '../exercise/ExerciseDetail';
 import { Library } from '../training/Training';
 import { FeedbackSheet } from './FeedbackSheet';
 import { ReplaceSheet } from './ReplaceSheet';
+import { PhaseCard } from '../mobility/PhaseCard';
+import { usePhaseDone } from '../mobility/mobStore';
 
 export function WorkoutMode({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   const { t, locale, state, saveSession, finishSession, setPreference, excludeExercise, applyProposal, discardSession } = useApp();
@@ -34,6 +36,8 @@ export function WorkoutMode({ sessionId, onClose }: { sessionId: string; onClose
   const [feedback, setFeedback] = useState(false);
   const [summary, setSummary] = useState<{ newPRs: string[]; s: Session } | null>(null);
   const restLeftRef = useRef<number>(0);
+  const planDay = state.program?.days.find(d => d.id === session?.dayId);
+  const warmDone = usePhaseDone(planDay?.id, 'warmup');
 
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, []);
 
@@ -151,6 +155,8 @@ export function WorkoutMode({ sessionId, onClose }: { sessionId: string; onClose
           })}
         </div>
 
+        {planDay && !warmDone && completedSets === 0 && <div className="mt-4"><PhaseCard day={planDay} phase="warmup" compact /></div>}
+
         {ex && exDef && <>
           <div className="mt-5 flex items-start justify-between gap-3">
             <div>
@@ -248,8 +254,9 @@ function Tool({ icon, label, onClick }: { icon: React.ReactNode; label: string; 
 }
 
 function Summary({ data, onClose }: { data: { newPRs: string[]; s: Session }; onClose: () => void }) {
-  const { t, locale } = useApp();
+  const { t, locale, state } = useApp();
   const s = data.s;
+  const planDay = state.program?.days.find(d => d.id === s.dayId);
   const dur = new Date(s.finishedAt!).getTime() - new Date(s.startedAt).getTime() - s.pausedMs;
   return (
     <div className="fixed inset-0 z-40 bg-ink overflow-y-auto">
@@ -267,6 +274,7 @@ function Summary({ data, onClose }: { data: { newPRs: string[]; s: Session }; on
             <ul className="mt-3 space-y-1.5">{data.newPRs.map(id => <li key={id} className="text-[15px]">{getExercise(id)?.name[locale]}</li>)}</ul>
           </div>
         )}
+        {planDay && <div className="mt-8"><PhaseCard day={planDay} phase="cooldown" compact /></div>}
         <Button size="lg" className="w-full mt-10" onClick={onClose}>{t('common.done')} <ChevronRight size={18} /></Button>
       </div>
       <button className="hidden" onClick={onClose}><X /></button>

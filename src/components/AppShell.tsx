@@ -15,6 +15,7 @@ import { Training } from './training/Training';
 import { WorkoutMode } from './workout/WorkoutMode';
 import { ImportDataSheet } from './profile/DataTransfer';
 import { PerformanceHub } from './performance/PerformanceHub';
+import { MobilityRoot } from './mobility/MobilityHub';
 import { ActivitiesHub } from './activity/ActivitiesHub';
 
 type Tab = 'home' | 'training' | 'coach' | 'perf' | 'acts' | 'progress' | 'profile';
@@ -104,6 +105,7 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
           {t('sync.failed')} · <span className="underline">{t('sync.retry')}</span>
         </button>
       )}
+      <MobilityRoot toast={toast} />
       <Toast msg={toastMsg} />
     </div>
   );

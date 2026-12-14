@@ -30,7 +30,7 @@ function kin(j: Joints, view: PoseDef['view']): Frame {
   }
   const S = add(H, dir(j.t, L.t)), head = add(H, dir(j.t, L.t + 15));
   const K = add(H, dir(j.th, L.th)), A = add(K, dir(j.sh, L.sh)), T = add(A, dir(j.ft ?? 90, L.ft));
-  const K2 = add(H, dir(j.th2 ?? j.th, L.th)), A2 = add(K2, dir(j.sh2 ?? j.sh, L.sh)), T2 = add(A2, dir(j.ft ?? 90, L.ft));
+  const K2 = add(H, dir(j.th2 ?? j.th, L.th)), A2 = add(K2, dir(j.sh2 ?? j.sh, L.sh)), T2 = add(A2, dir(j.ft2 ?? j.ft ?? 90, L.ft));
   const E = add(S, dir(j.ua, L.ua)), W = add(E, dir(j.fa, L.fa));
   const E2 = add(S, dir(j.ua2 ?? j.ua, L.ua)), W2 = add(E2, dir(j.fa2 ?? j.fa, L.fa));
   return { H, S, head, K, A, T, K2, A2, T2, E, W, E2, W2 };
@@ -39,8 +39,8 @@ function kin(j: Joints, view: PoseDef['view']): Frame {
 function interp(a: Joints, b: Joints, k: number): Joints {
   const o: any = {};
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    const av = (a as any)[key] ?? (key === 'th2' ? a.th : key === 'sh2' ? a.sh : key === 'ua2' ? a.ua : key === 'fa2' ? a.fa : key === 'lift' || key === 'dx' ? 0 : 90);
-    const bv = (b as any)[key] ?? (key === 'th2' ? b.th : key === 'sh2' ? b.sh : key === 'ua2' ? b.ua : key === 'fa2' ? b.fa : key === 'lift' || key === 'dx' ? 0 : 90);
+    const av = (a as any)[key] ?? (key === 'th2' ? a.th : key === 'sh2' ? a.sh : key === 'ua2' ? a.ua : key === 'fa2' ? a.fa : key === 'ft2' ? (a.ft ?? 90) : key === 'lift' || key === 'dx' ? 0 : 90);
+    const bv = (b as any)[key] ?? (key === 'th2' ? b.th : key === 'sh2' ? b.sh : key === 'ua2' ? b.ua : key === 'fa2' ? b.fa : key === 'ft2' ? (b.ft ?? 90) : key === 'lift' || key === 'dx' ? 0 : 90);
     o[key] = lerp(av, bv, k);
   }
   return o;
@@ -138,11 +138,21 @@ export function DemoSVG({ def, k, className, label }: { def: PoseDef; k: number;
       case 'step': return <rect x={-40} y={0} width={44} height={10} rx={2} fill="#262626" />;
       case 'box': return <rect x={-14} y={5} width={36} height={Math.max(8, (floorY ?? 40) - 5)} rx={3} fill="#262626" />;
       case 'wall': { const x = Math.max(fA.W.x, fA.W2.x) + 4; return <rect x={x} y={(floorY ?? 0) - 150} width={6} height={150} fill="#262626" />; }
+      case 'wallhand': { const x = Math.min(fA.W.x, fA.E.x) - 6; return <rect x={x - 6} y={(floorY ?? 0) - 150} width={6} height={150} fill="#262626" />; }
+      case 'heelstep': { const y = Math.max(fA.A.y, fA.T.y) + 3; return <rect x={fA.A.x - 18} y={y} width={36} height={Math.max(6, (floorY ?? y + 20) - y)} rx={3} fill="#262626" />; }
       case 'wallback': { const x = Math.min(fA.H.x, fA.S.x) - 13; return <rect x={x - 6} y={(floorY ?? 0) - 150} width={6} height={150} fill="#262626" />; }
       default: return null;
     }
   };
 
+  const roller = () => {
+    if (!def.roller) return null;
+    const r = def.roller.r ?? 10, mid = (a: P, b: P, k = 0.5): P => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+    const at = def.roller.at, src = at === 'thigh' ? mid(fA.H, fA.K) : at === 'shin' ? mid(fA.K, fA.A) : at === 'back' ? mid(fA.H, fA.S, 0.62) : (fA as any)[at] as P;
+    // the roller fills the gap between the floor and the body point resting on it
+    const fy = floorY ?? src.y + 2 * r, rr = Math.max(5, Math.min(16, (fy - src.y - 4) / 2)) || r;
+    return <circle cx={src.x} cy={fy - rr} r={rr} fill="#1f3a4d" stroke="#8ED1FC" strokeOpacity={0.45} strokeWidth={1.5} />;
+  };
   const legsNear = hl('legs') ? lime : near, armsNear = hl('arms') ? lime : near, torso = hl('torso') ? lime : near;
   const farLeg = hl('legs') ? 'rgba(142,209,252,.35)' : far, farArm = hl('arms') ? 'rgba(142,209,252,.35)' : far;
 
@@ -150,6 +160,7 @@ export function DemoSVG({ def, k, className, label }: { def: PoseDef; k: number;
     <svg viewBox={`${layout.x} ${layout.y} ${layout.size} ${layout.size}`} className={className} role="img" aria-label={label}>
         {floorY != null && <line x1={layout.x} y1={floorY} x2={layout.x + layout.size} y2={floorY} stroke="#262626" strokeWidth={1.5} />}
         {scene()}
+        {roller()}
         {def.view === 'side' ? <>
           {seg(f.S, f.E2, farArm, 7, 'ua2')}{seg(f.E2, f.W2, farArm, 6, 'fa2')}
           {seg(f.H, f.K2, farLeg, 10, 'th2')}{seg(f.K2, f.A2, farLeg, 8, 'sh2')}{seg(f.A2, f.T2, farLeg, 5, 'ft2')}

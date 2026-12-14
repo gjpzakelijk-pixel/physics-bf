@@ -4,7 +4,7 @@
 // Voice uses the device's own text-to-speech (no API calls). Everything fails silently where unsupported.
 import type { CueId } from '@/lib/activity/interval';
 
-export type SoundPack = 'classic' | 'fight' | 'digital';
+export type SoundPack = 'classic' | 'fight' | 'digital' | 'soft';
 export type SoundName = 'bell' | 'bell3' | 'clap3' | 'tick' | 'warn' | 'start_long' | 'blip';
 export type AudioMode = 'sounds' | 'voice' | 'both';
 
@@ -115,6 +115,16 @@ const RECIPES: Record<SoundPack, Record<SoundName, [number, Draw]>> = {
     warn: [0.6, (c, o) => { clap(c, o, 0, 0.8); clap(c, o, 0.16, 0.8); }],
     start_long: [4.3, (c, o) => { bell(c, o, 0, 640, 3.4, 0.7, [1, 2.0, 2.92, 4.2, 5.5, 7.1, 8.9], 2.2); bell(c, o, 0.55, 640, 3.2, 0.6, [1, 2.0, 2.92, 4.2, 5.5, 7.1, 8.9], 2.2); }],
     blip: [0.15, (c, o) => tone(c, o, 0, 1000, 0.06, 'triangle', 0.45)],
+  },
+  // calm chimes for warm-up, stretching and recovery sessions
+  soft: {
+    bell: [1.6, (c, o) => { tone(c, o, 0, 1318, 0.05, 'sine', 0.35); bell(c, o, 0, 1318, 1.4, 0.35, [1, 2.0, 3.01], 0.8); }],
+    bell3: [3, (c, o) => { for (const [t, f] of [[0, 1046], [0.45, 1318], [0.9, 1568]] as const) bell(c, o, t, f, 1.6, 0.32, [1, 2.0, 3.01], 0.8); }],
+    clap3: [0.7, (c, o) => { for (const t of [0, 0.2, 0.4]) tone(c, o, t, 1760, 0.07, 'sine', 0.35); }],
+    tick: [0.25, (c, o) => tone(c, o, 0, 1175, 0.12, 'sine', 0.6)],
+    warn: [0.5, (c, o) => tone(c, o, 0, 1568, 0.12, 'sine', 0.35)],
+    start_long: [1.8, (c, o) => { bell(c, o, 0, 1046, 1.5, 0.35, [1, 2.0, 3.01], 0.8); bell(c, o, 0.18, 1568, 1.5, 0.3, [1, 2.0, 3.01], 0.8); }],
+    blip: [0.2, (c, o) => tone(c, o, 0, 1318, 0.08, 'sine', 0.3)],
   },
   digital: {
     bell: [0.8, (c, o) => tone(c, o, 0, 1400, 0.7, 'square', 0.22)],

@@ -136,7 +136,7 @@ function Filters(f: ReturnType<typeof useFiltered>) {
         <Chip className="h-8 text-[12px] shrink-0" active={custom} onClick={() => setCustom(true)}>{t('act.per.custom')}</Chip></div>
       {custom && <div className="grid grid-cols-2 gap-2"><input type="date" value={f.from} onChange={e => f.setFrom(e.target.value)} className={inputCls} /><input type="date" value={f.to} onChange={e => f.setTo(e.target.value)} className={inputCls} /></div>}
       <div className="flex gap-2">
-        <select value={f.sport} onChange={e => f.setSport(e.target.value)} className={cx(inputCls, 'h-10 text-[13px]')}>{['all', 'run', 'ride', 'swim', 'combat', 'hiit', 'walk', 'hike', 'row', 'other'].map(s => <option key={s} value={s}>{t(`act.fs.${s}`)}</option>)}</select>
+        <select value={f.sport} onChange={e => f.setSport(e.target.value)} className={cx(inputCls, 'h-10 text-[13px]')}>{['all', 'run', 'ride', 'swim', 'combat', 'hiit', 'mobility', 'walk', 'hike', 'row', 'other'].map(s => <option key={s} value={s}>{t(`act.fs.${s}`)}</option>)}</select>
         <select value={f.device} onChange={e => f.setDevice(e.target.value)} className={cx(inputCls, 'h-10 text-[13px]')}><option value="all">{t('act.all_devices')}</option>{f.devices.map(d => <option key={d} value={d}>{t(`act.src.${d}`) !== `act.src.${d}` ? t(`act.src.${d}`) : d}</option>)}</select>
       </div>
     </div>

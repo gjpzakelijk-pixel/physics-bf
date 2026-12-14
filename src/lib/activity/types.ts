@@ -3,7 +3,7 @@ import type { TimerConfig, TimerPreset } from './interval';
 
 export type ActivitySport =
   | 'run' | 'trail_run' | 'walk' | 'hike' | 'ride' | 'mtb' | 'indoor_ride' | 'outdoor_intervals'
-  | 'swim_pool' | 'swim_open' | 'boxing' | 'kickboxing' | 'mma' | 'muay_thai' | 'hiit' | 'gym' | 'row' | 'other';
+  | 'swim_pool' | 'swim_open' | 'boxing' | 'kickboxing' | 'mma' | 'muay_thai' | 'hiit' | 'gym' | 'mobility' | 'row' | 'other';
 
 export type DataSource = 'gps' | 'ble' | 'gpx' | 'tcx' | 'fit' | 'csv' | 'apple_health' | 'manual' | 'app';
 export type Quality = 'measured' | 'imported' | 'manual' | 'estimated';
@@ -43,6 +43,8 @@ export interface Activity {
   samples: Sample[];        // downsampled for storage
   laps: Lap[];
   rounds?: RoundStat[];     // combat sessions
+  /** warm-up / cool-down / mobility session details */
+  mobility?: { phase: 'warmup' | 'cooldown' | 'mobility'; routine: string; dayId?: string; done: number; skipped: number; exercises: string[] };
   combat?: { type: string; rounds: number; roundSec: number; restSec: number; target?: string; format?: string; planned?: number; completed?: number; endedEarly?: boolean;
     warmupSec?: number; cooldownSec?: number; workSec?: number; restTotalSec?: number; preset?: string; blocks?: { name: string; rounds: number; workSec: number; restSec: number }[] };
   pool?: { lengthM: number; lengths?: number };
@@ -100,6 +102,7 @@ export interface ActivitySettings {
   consent: { health: boolean; gps: boolean; ble: boolean; appleHealth: boolean; fileImport: boolean; aiSummary: boolean; at?: string };
   notifications: { planned: boolean; intervals: boolean; zones: boolean; prs: boolean; goals: boolean; recovery: boolean; sync: boolean; weekly: boolean };
   timer?: TimerPrefs;
+  mobility?: import('../engine/mobility/types').MobilityData;
   sensors?: { wheelM?: number; saved?: { kind: string; name: string; id?: string }[] };
 }
 

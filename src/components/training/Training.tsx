@@ -11,6 +11,8 @@ import { useApp } from '@/lib/store/app-store';
 import { ChevronDown, Clock, Info, Play, Repeat, Search, Sparkles, Zap } from '@/ui/icons';
 import { Button, Card, Chip, Eyebrow, H1, Segmented, Sheet, cx, inputCls } from '@/ui/primitives';
 import { ExerciseSheet } from '../exercise/ExerciseDetail';
+import { PhaseCard } from '../mobility/PhaseCard';
+import { mobBus } from '../mobility/mobStore';
 
 const MUSCLES: Muscle[] = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms', 'abs', 'quads', 'hamstrings', 'glutes', 'calves'];
 
@@ -31,9 +33,10 @@ export function Training({ onStartDay, openPerf }: { onStartDay: (d: WorkoutDay)
       <header className="pt-2 flex items-end justify-between">
         <div><Eyebrow>{t(`split.${program.split}`)} · {t(`style.${program.style}`)}</Eyebrow><H1 className="mt-2">{t('train.title')}</H1></div>
       </header>
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap">
         <Button size="sm" variant="soft" onClick={() => setWhy(true)}><Info size={15} />{t('train.why')}</Button>
         <Button size="sm" variant="soft" onClick={() => setLib(true)}><Search size={15} />{t('train.library')}</Button>
+        <Button size="sm" variant="soft" onClick={() => mobBus.open({ kind: 'hub' })}><Sparkles size={15} />{t('mob.btn')}</Button>
         {openPerf && <Button size="sm" variant="soft" onClick={openPerf}><Zap size={15} />{state.profile?.athlete?.enabled ? t(`sport.${state.profile.athlete.primarySport}`) : 'Performance'}</Button>}
       </div>
       {program.weeks <= 6
@@ -63,7 +66,8 @@ export function Training({ onStartDay, openPerf }: { onStartDay: (d: WorkoutDay)
               </button>
               {isOpen && (
                 <div className="px-5 pb-5 space-y-4">
-                  <Block title={t('train.warmup')} items={d.warmup.map(k => t(k))} />
+                  <PhaseCard day={d} phase="warmup" />
+                  <div className="text-[11px] uppercase tracking-wide text-lime font-semibold -mb-2">{t('mob.phase2_label')}</div>
                   <div className="divide-y divide-line rounded-2xl bg-graphite/60 border border-line">
                     {d.exercises.map((e, i) => {
                       const ex = getExercise(e.exerciseId)!;
@@ -83,7 +87,7 @@ export function Training({ onStartDay, openPerf }: { onStartDay: (d: WorkoutDay)
                       );
                     })}
                   </div>
-                  <Block title={t('train.cooldown')} items={d.cooldown.map(k => t(k))} />
+                  <PhaseCard day={d} phase="cooldown" />
                   {d.deload && <p className="text-[12px] text-mute">{t('note.deload')}</p>}
                   {!isDone && !activeSession && <Button className="w-full" onClick={() => onStartDay(d)}><Play size={16} fill="currentColor" />{t('home.start')}</Button>}
                 </div>
@@ -121,9 +125,6 @@ export function Training({ onStartDay, openPerf }: { onStartDay: (d: WorkoutDay)
   );
 }
 
-function Block({ title, items }: { title: string; items: string[] }) {
-  return <div><Eyebrow className="mb-1.5">{title}</Eyebrow><ul className="space-y-1">{items.map((x, i) => <li key={i} className="text-[13px] text-white/75">• {x}</li>)}</ul></div>;
-}
 
 export function Library({ open, onClose, onPick, filter }: { open: boolean; onClose: () => void; onPick: (ex: Exercise) => void; filter?: (e: Exercise) => boolean }) {
   const { t, locale, state } = useApp();

@@ -7,6 +7,7 @@ import type { Proposal } from '@/lib/engine/adapt';
 import { noteText } from '@/lib/i18n';
 import { dateFor, isoWeek, programStarted, programWeekRaw, todayWeekday } from '@/lib/dates';
 import { useApp } from '@/lib/store/app-store';
+import { mobBus } from '../mobility/mobStore';
 import { motion } from '@/ui/motion';
 import { Clock, Dumbbell, Flame, Moon, Play, Sparkles, Trophy, Check, ChevronRight, Zap } from '@/ui/icons';
 import { Bar, Button, Card, Eyebrow, H1, Ring, Stat, cx } from '@/ui/primitives';
@@ -77,6 +78,14 @@ export function Dashboard({ onStart, goTraining, toast, openPerf, openActs }: { 
           <ChevronRight size={18} className="text-mute" />
         </Card>
       )}
+      <Card onClick={() => mobBus.open({ kind: 'hub' })} className="p-5 flex items-center gap-4">
+        <div className="size-12 rounded-2xl bg-graphite border border-lime/40 text-lime grid place-items-center shrink-0"><Sparkles size={20} /></div>
+        <div className="flex-1">
+          <div className="font-display uppercase font-bold text-xl leading-none">{t('mob.hub_title')}</div>
+          <div className="text-[12.5px] text-white/65 mt-1">{t('mob.home_sub')}</div>
+        </div>
+        <ChevronRight size={18} className="text-mute" />
+      </Card>
       {openPerf && (
         <Card onClick={openPerf} className="p-5 flex items-center gap-4 bg-[radial-gradient(120%_140%_at_100%_0%,rgba(142,209,252,0.2),transparent_60%)]">
           <div className="size-12 rounded-2xl bg-lime text-ink grid place-items-center shrink-0"><Zap size={22} /></div>
