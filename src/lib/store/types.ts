@@ -1,6 +1,8 @@
 import type { CoachAction, Proposal } from '../engine/adapt';
 import type { Measurement, Program, Profile, Session } from '../engine/types';
 import type { TestResult } from '../engine/performance/tests';
+import type { Activity, ActivitySettings, DailyMetric, Goal, PlannedRoute, Sample } from '../activity/types';
+import { defaultActivitySettings } from '../activity/types';
 
 export type Plan = 'free' | 'premium';
 
@@ -16,6 +18,12 @@ export interface AppState {
   recommendations: Recommendation[];
   /** Athletic test results and readiness check-ins (Sports Performance) */
   tests: TestResult[];
+  /** Connected-athlete data: recorded/imported activities, daily health metrics, goals, planned routes, settings & consents */
+  activities: Activity[];
+  dailyMetrics: DailyMetric[];
+  goals: Goal[];
+  routes: PlannedRoute[];
+  activitySettings: ActivitySettings;
   plan: Plan;
   /** ids of sessions that were inserted as development seed data (never mixed up with real data) */
   seedSessionIds: string[];
@@ -24,7 +32,7 @@ export interface AppState {
 }
 
 export const emptyState = (): AppState => ({
-  profile: null, program: null, sessions: [], measurements: [], photos: [], recommendations: [], tests: [], plan: 'free',
+  profile: null, program: null, sessions: [], measurements: [], photos: [], recommendations: [], tests: [], activities: [], dailyMetrics: [], goals: [], routes: [], activitySettings: defaultActivitySettings(), plan: 'free',
   seedSessionIds: [], pendingAdapt: null, aiUsage: { week: '', count: 0 },
 });
 
@@ -41,6 +49,16 @@ export interface Repository {
   saveRecommendation(r: Recommendation): Promise<void>;
   saveTest(r: TestResult): Promise<void>;
   deleteTest(id: string): Promise<void>;
+  saveActivity(a: Activity): Promise<void>;
+  deleteActivity(id: string): Promise<void>;
+  loadActivitySamples(id: string): Promise<Sample[]>;
+  saveMetrics(ms: DailyMetric[]): Promise<void>;
+  deleteMetrics(filter: { source?: string; types?: string[] }): Promise<void>;
+  saveGoal(g: Goal): Promise<void>;
+  deleteGoal(id: string): Promise<void>;
+  saveRoute(r: PlannedRoute): Promise<void>;
+  deleteRoute(id: string): Promise<void>;
+  saveActivitySettings(s: ActivitySettings): Promise<void>;
   saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>): Promise<void>;
   exportAll(state: AppState): Promise<Blob>;
   /** Replace all stored data with an imported snapshot (used to move data between devices/addresses). */

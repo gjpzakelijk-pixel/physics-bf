@@ -41,6 +41,27 @@ export class LocalRepository implements Repository {
     this.commit();
   }
   async deleteTest(id: string) { this.state.tests = this.state.tests.filter(x => x.id !== id); this.commit(); }
+  private upsert<K extends 'activities' | 'goals' | 'routes'>(k: K, x: AppState[K][number]) {
+    const arr = this.state[k] as { id: string }[];
+    const i = arr.findIndex(y => y.id === (x as { id: string }).id);
+    if (i >= 0) arr[i] = x as { id: string }; else arr.push(x as { id: string });
+    this.commit();
+  }
+  async saveActivity(a: AppState['activities'][number]) { this.upsert('activities', a); }
+  async deleteActivity(id: string) { this.state.activities = this.state.activities.filter(x => x.id !== id); this.commit(); }
+  async loadActivitySamples(id: string) { return this.state.activities.find(x => x.id === id)?.samples ?? []; }
+  async saveMetrics(ms: AppState['dailyMetrics']) {
+    const byId = new Map(this.state.dailyMetrics.map(m => [m.id, m])); ms.forEach(m => byId.set(m.id, m));
+    this.state.dailyMetrics = [...byId.values()]; this.commit();
+  }
+  async deleteMetrics(f: { source?: string; types?: string[] }) {
+    this.state.dailyMetrics = this.state.dailyMetrics.filter(m => !((!f.source || m.source === f.source) && (!f.types || f.types.includes(m.type)))); this.commit();
+  }
+  async saveGoal(g: AppState['goals'][number]) { this.upsert('goals', g); }
+  async deleteGoal(id: string) { this.state.goals = this.state.goals.filter(x => x.id !== id); this.commit(); }
+  async saveRoute(r: AppState['routes'][number]) { this.upsert('routes', r); }
+  async deleteRoute(id: string) { this.state.routes = this.state.routes.filter(x => x.id !== id); this.commit(); }
+  async saveActivitySettings(s: AppState['activitySettings']) { this.state.activitySettings = s; this.commit(); }
   async saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>) { Object.assign(this.state, meta); this.commit(); }
   async exportAll(state: AppState) {
     const { photos, ...rest } = state;

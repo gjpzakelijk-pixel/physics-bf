@@ -9,7 +9,9 @@ import { athleteOf, targetQualities, whyQualities } from './performance/athlete'
 import type { Mode } from './performance/qualities';
 import type { Emphasis, Muscle, Note, Profile, Program, Session, Weekday, WorkoutDay } from './types';
 
-export interface CoachContext { profile: Profile; program: Program; sessions: Session[]; today: WorkoutDay | null; currentWeek: number; todayWeekday: Weekday }
+export interface CoachContext { profile: Profile; program: Program; sessions: Session[]; today: WorkoutDay | null; currentWeek: number; todayWeekday: Weekday;
+  /** facts from measured activity/health data (computed on device) */
+  insights?: Note[]; activitySummary?: Record<string, number | string | null> }
 export interface CoachReply { notes: Note[]; proposal?: Proposal; simulated: boolean }
 
 const MUSCLE_WORDS: [RegExp, Muscle][] = [
@@ -85,6 +87,11 @@ export function coachRespond(text: string, ctx: CoachContext): CoachReply {
     const a = alts[0].exercise;
     return { notes: [{ key: 'coach.replace', params: { from: ex.id, to: a.id, others: alts.slice(1).map(x => x.exercise.id).join(',') } }],
       proposal: { actions: [{ type: 'replace', exerciseId: ex.id, withId: a.id }], reasons: [{ key: 'coach.replace_why' }], summary: { key: 'coach.replace_summary', params: { from: ex.id, to: a.id } } }, simulated: sim };
+  }
+  // Measured data: training load, readiness, sleep and performance trends.
+  if (/(analyse|analyze|hoe gaat (het|mijn)|vooruitgang|progress|mijn data|my data|gemeten|hartslag|readiness|gereed|herstel ik|belasting|load|hoe sta ik)/.test(t)) {
+    if (ctx.insights?.length) return { notes: [{ key: 'coach.data_intro' }, ...ctx.insights], simulated: sim };
+    if (ctx.activitySummary) return { notes: [{ key: 'coach.data_none' }], simulated: sim };
   }
   // Sports Performance: explain why an exercise is in the plan, competitions, and training modes.
   const ath = athleteOf(ctx.profile);

@@ -7,6 +7,10 @@ import { generateProgram } from '../engine/generator';
 import { computePRs } from '../engine/progression';
 import type { Feedback, Note, Preference, Profile, Session, WorkoutDay } from '../engine/types';
 import type { TestResult } from '../engine/performance/tests';
+import type { Activity, ActivitySettings, DailyMetric, Goal, PlannedRoute } from '../activity/types';
+import { isDuplicate } from '../activity/build';
+import { timeInZones, zoneModel } from '../activity/hr';
+import { dayKey, insights, loadItems, loadTrend, readiness } from '../activity/load';
 import { makeT, type Locale, type T } from '../i18n';
 import { isoWeek, programStarted, programWeek, todayWeekday } from '../dates';
 import { can, FREE_WEEKLY_AI_ADJUSTMENTS } from '../plan';
@@ -48,7 +52,17 @@ interface Ctx {
   deleteData(): Promise<void>;
   addTest(r: { testId: string; value: number; source: TestResult['source']; note?: string; at?: string }): Promise<void>;
   deleteTest(id: string): Promise<void>;
-  checkin(c: { sleep: number; fatigue: number; recovery: number }): Promise<void>;
+  checkin(c: { sleep: number; fatigue: number; recovery: number; soreness?: number; stress?: number }): Promise<void>;
+  saveActivity(a: Activity, opts?: { allowDuplicate?: boolean }): Promise<{ duplicate?: Activity }>;
+  deleteActivity(id: string): Promise<void>;
+  ensureSamples(id: string): Promise<Activity | undefined>;
+  importMetrics(ms: DailyMetric[]): Promise<void>;
+  deleteMetrics(f: { source?: string; types?: string[] }): Promise<void>;
+  saveGoal(g: Goal): Promise<void>;
+  deleteGoal(id: string): Promise<void>;
+  saveRoute(r: PlannedRoute): Promise<void>;
+  deleteRoute(id: string): Promise<void>;
+  setActivitySettings(s: ActivitySettings): Promise<void>;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -79,13 +93,13 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
     return p;
   }, []);
   const retrySync = useCallback(() => { const jobs = [...failed.current.entries()]; jobs.forEach(([k, j]) => run(k, j)); }, [run]);
-  const NOT_QUEUED = new Set(['load', 'exportAll', 'savePhoto', 'deleteAll', 'replaceAll', 'kind']);
+  const NOT_QUEUED = new Set(['load', 'exportAll', 'savePhoto', 'deleteAll', 'replaceAll', 'kind', 'loadActivitySamples']);
   const q = useMemo(() => new Proxy(repo, {
     get(target, prop: string) {
       const v = (target as any)[prop];
       if (typeof v !== 'function') return v;
       if (NOT_QUEUED.has(prop)) return v.bind(target);
-      return (...args: any[]) => run(`${prop}:${args[0]?.id ?? args[0]?.at ?? ''}`, () => v.apply(target, args));
+      return (...args: any[]) => run(`${prop}:${Array.isArray(args[0]) || prop === 'deleteMetrics' ? Math.random().toString(36).slice(2) : args[0]?.id ?? args[0]?.at ?? (typeof args[0] === 'string' ? args[0] : '')}`, () => v.apply(target, args));
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [repo, run]);
@@ -215,12 +229,25 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
 
   const askCoach = async (text: string): Promise<CoachReply & { mode: CoachMode }> => {
     const st = stateRef.current;
-    const ctx = { profile: st.profile!, program: st.program!, sessions: st.sessions.filter(s => s.status === 'finished'), today, currentWeek, todayWeekday: wd };
+    const ins = st.profile ? insights(st.activities, st.sessions, st.dailyMetrics, st.goals, st.profile, st.activitySettings) : [];
+    const items = st.profile ? loadItems(st.activities, st.sessions, st.profile, st.activitySettings) : [];
+    const lt = loadTrend(items); const rd = readiness(st.dailyMetrics, items, (st.profile?.athlete?.competitions ?? []).map(c => c.date));
+    const since28 = Date.now() - 28 * 864e5;
+    const recent = st.activities.filter(a => new Date(a.startedAt).getTime() > since28);
+    const sl = st.dailyMetrics.filter(m => m.type === 'sleep_min').slice(-7);
+    const activitySummary = { activities_28d: recent.length, run_km_28d: Math.round(recent.filter(a => a.sport.includes('run')).reduce((x, a) => x + a.distanceM, 0) / 100) / 10,
+      ride_km_28d: Math.round(recent.filter(a => /ride|mtb/.test(a.sport)).reduce((x, a) => x + a.distanceM, 0) / 100) / 10, load_acute_7d: lt.acute, load_chronic_weekly: lt.chronic, load_ratio: lt.ratio,
+      hard_days_in_row: lt.hardStreak, readiness: rd.score, readiness_advice: rd.advice, sleep_avg_min_7d: sl.length ? Math.round(sl.reduce((x, m) => x + m.value, 0) / sl.length) : null };
+    const consent = st.activitySettings.consent.aiSummary;
+    const ctx = { profile: st.profile!, program: st.program!, sessions: st.sessions.filter(s => s.status === 'finished'), today, currentWeek, todayWeekday: wd, insights: ins, activitySummary };
     // Prefer the server route (live AI when ANTHROPIC_API_KEY is set). Falls back to the local rule engine.
+    // Questions about measured data are answered on the device when the user hasn't allowed sharing summaries with the AI.
+    if (!consent && /(analyse|analyze|hoe gaat (het|mijn)|vooruitgang|progress|mijn data|my data|gemeten|hartslag|readiness|gereed|herstel ik|belasting|load|hoe sta ik)/i.test(text)) return { ...coachRespond(text, ctx), mode: 'simulated' };
     try {
       if (repo.kind === 'supabase' || (typeof window !== 'undefined' && (window as any).__FORMAI_API__)) {
         const res = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: text, locale, context: {
-          profile: ctx.profile, program: ctx.program, sessions: ctx.sessions.slice(-12), todayId: today?.id ?? null, currentWeek, todayWeekday: wd } }) });
+          profile: ctx.profile, program: ctx.program, sessions: ctx.sessions.slice(-12), todayId: today?.id ?? null, currentWeek, todayWeekday: wd,
+          ...(consent ? { insights: ins.slice(0, 20), activitySummary } : {}) } }) });
         if (res.ok) return await res.json();
       }
     } catch { /* offline or no API — fall through */ }
@@ -277,22 +304,62 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
     setState(s => ({ ...s, tests: [...(s.tests ?? []), res] })); await q.saveTest(res);
   };
   const deleteTest = async (id: string) => { setState(s => ({ ...s, tests: (s.tests ?? []).filter(x => x.id !== id) })); await q.deleteTest(id); };
-  const checkin = async (c: { sleep: number; fatigue: number; recovery: number }) => {
+  const checkin = async (c: { sleep: number; fatigue: number; recovery: number; soreness?: number; stress?: number }) => {
     const at = new Date().toISOString();
     const rows: TestResult[] = ([['checkin_sleep', c.sleep], ['checkin_fatigue', c.fatigue], ['checkin_recovery', c.recovery]] as const)
       .map(([testId, value]) => ({ id: crypto.randomUUID(), at, testId, value, source: 'manual' as const }));
     setState(s => ({ ...s, tests: [...(s.tests ?? []), ...rows] }));
     for (const r of rows) await q.saveTest(r);
+    // Same check-in as daily metrics (manual), used by the readiness score.
+    const day = dayKey(new Date());
+    const dm: DailyMetric[] = ([['sleep_quality', c.sleep], ['fatigue', c.fatigue], ['recovery', c.recovery], ['soreness', c.soreness], ['stress', c.stress]] as const)
+      .filter(([, v]) => v != null).map(([type, value]) => ({ id: `manual-${day}-${type}`, date: day, type, value: value!, unit: '1-5', source: 'manual', quality: 'manual' }));
+    await importMetrics(dm);
     const p = stateRef.current.profile;
     if (p?.athlete) {
       const np = { ...p, athlete: { ...p.athlete, sleep: c.sleep as 1, fatigue: c.fatigue as 1 } };
       patch({ profile: np }); await q.saveProfile(np);
     }
   };
+  const saveActivity = async (a: Activity, opts: { allowDuplicate?: boolean } = {}) => {
+    const st = stateRef.current;
+    const dup = isDuplicate(a, st.activities.filter(x => x.id !== a.id));
+    if (dup && !opts.allowDuplicate) return { duplicate: dup };
+    let x = a;
+    if (a.samples.some(s => s.hr != null) && st.profile) x = { ...a, zoneSec: timeInZones(a.samples, zoneModel(st.activitySettings.hr, st.profile.age)) };
+    setState(s => ({ ...s, activities: [x, ...s.activities.filter(y => y.id !== x.id)].sort((p, q2) => q2.startedAt.localeCompare(p.startedAt)) }));
+    await q.saveActivity(x);
+    return {};
+  };
+  const deleteActivity = async (id: string) => { setState(s => ({ ...s, activities: s.activities.filter(x => x.id !== id) })); await q.deleteActivity(id); };
+  const ensureSamples = async (id: string) => {
+    const a = stateRef.current.activities.find(x => x.id === id);
+    if (!a || a.samplesLoaded !== false) return a;
+    const samples = await repo.loadActivitySamples(id);
+    const full = { ...a, samples, samplesLoaded: true };
+    setState(s => ({ ...s, activities: s.activities.map(x => (x.id === id ? full : x)) }));
+    return full;
+  };
+  const importMetrics = async (ms: DailyMetric[]) => {
+    if (!ms.length) return;
+    setState(s => { const m = new Map(s.dailyMetrics.map(x => [x.id, x])); ms.forEach(x => m.set(x.id, x)); return { ...s, dailyMetrics: [...m.values()] }; });
+    await q.saveMetrics(ms);
+  };
+  const deleteMetrics = async (f: { source?: string; types?: string[] }) => {
+    setState(s => ({ ...s, dailyMetrics: s.dailyMetrics.filter(m => !((!f.source || m.source === f.source) && (!f.types || f.types.includes(m.type)))) }));
+    await q.deleteMetrics(f);
+  };
+  const upsertList = <K extends 'goals' | 'routes'>(k: K, x: AppState[K][number]) => setState(s => ({ ...s, [k]: [...(s[k] as { id: string }[]).filter(y => y.id !== x.id), x] }));
+  const saveGoal = async (g: Goal) => { upsertList('goals', g); await q.saveGoal(g); };
+  const deleteGoal = async (id: string) => { setState(s => ({ ...s, goals: s.goals.filter(x => x.id !== id) })); await q.deleteGoal(id); };
+  const saveRoute = async (r: PlannedRoute) => { upsertList('routes', r); await q.saveRoute(r); };
+  const deleteRoute = async (id: string) => { setState(s => ({ ...s, routes: s.routes.filter(x => x.id !== id) })); await q.deleteRoute(id); };
+  const setActivitySettings = async (s2: ActivitySettings) => { setState(s => ({ ...s, activitySettings: s2 })); await q.saveActivitySettings(s2); };
   const deleteData = async () => { await repo.deleteAll(); setState(emptyState()); onSignOut?.(); };
 
   const value: Ctx = { ready, state, t, locale, repoKind: repo.kind, currentWeek, today, activeSession, setLocale, completeOnboarding, updateProfile, regenerate,
     setPreference, excludeExercise, startSession, saveSession, finishSession, discardSession, applyProposal, rejectProposal, dismissAdapt, askCoach, canAdjust,
-    logWeight, addPhoto, loadSeed, clearSeed, setPlan, exportData, snapshot, importSnapshot, deleteData, syncError, retrySync, loadError, addTest, deleteTest, checkin };
+    logWeight, addPhoto, loadSeed, clearSeed, setPlan, exportData, snapshot, importSnapshot, deleteData, syncError, retrySync, loadError, addTest, deleteTest, checkin,
+    saveActivity, deleteActivity, ensureSamples, importMetrics, deleteMetrics, saveGoal, deleteGoal, saveRoute, deleteRoute, setActivitySettings };
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

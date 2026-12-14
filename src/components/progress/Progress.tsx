@@ -16,7 +16,7 @@ const DAY = 864e5;
 const axis = { tick: { fill: '#7a7a7a', fontSize: 11 }, axisLine: false, tickLine: false } as const;
 const tip = { contentStyle: { background: '#161616', border: '1px solid #2a2a2a', borderRadius: 12, fontSize: 12, color: '#fff' }, cursor: { fill: 'rgba(255,255,255,0.04)' } } as const;
 
-export function Progress({ toast }: { toast: (m: string) => void }) {
+export function Progress({ toast, openActs }: { toast: (m: string) => void; openActs?: () => void }) {
   const { t, locale, state, logWeight, addPhoto } = useApp();
   const [period, setPeriod] = useState<Period>('month');
   const [w, setW] = useState('');
@@ -76,6 +76,7 @@ export function Progress({ toast }: { toast: (m: string) => void }) {
   return (
     <div className="space-y-5">
       <header className="pt-2"><Eyebrow>{t('pg.sessions')}: {finished.length}</Eyebrow><H1 className="mt-2">{t('pg.title')}</H1></header>
+      {openActs && <Card onClick={openActs} className="p-4 flex items-center justify-between"><div><div className="font-semibold">{t('act.hub_title')}</div><div className="text-[12px] text-mute">{t('act.progress_sub')}</div></div><span className="text-lime">→</span></Card>}
       <Segmented value={period} onChange={setPeriod} options={[{ value: 'week', label: t('pg.week') }, { value: 'month', label: t('pg.month') }, { value: 'year', label: t('pg.year') }]} />
 
       <Card className="p-5 flex items-center gap-5">

@@ -23,6 +23,9 @@ const Body = z.object({
     todayId: z.string().nullable(),
     currentWeek: z.number().int().min(1).max(52),
     todayWeekday: z.number().int().min(0).max(6),
+    // Measured-data facts computed on the device (no raw GPS/health data is sent). Only present with the user's consent.
+    insights: z.array(z.object({ key: z.string().max(60), params: z.record(z.string(), z.union([z.string().max(120), z.number()])).optional() })).max(20).optional(),
+    activitySummary: z.record(z.string().max(40), z.union([z.number(), z.string().max(40), z.null()])).optional(),
   }),
 });
 
@@ -45,6 +48,7 @@ export async function POST(req: Request) {
   const ctx: CoachContext = {
     profile: profile as Profile, program: program as Program, sessions: sessions as Session[],
     today: (program as Program).days?.find(d => d.id === todayId) ?? null, currentWeek, todayWeekday: todayWeekday as Weekday,
+    insights: body.context.insights as CoachContext['insights'], activitySummary: body.context.activitySummary,
   };
 
   // Safety short-circuit: pain / red-flag messages never go to the model and never produce program changes.
@@ -75,6 +79,7 @@ HARD RULES:
 - Never recommend exercises outside ALLOWED_EXERCISES. Never override the user's restrictions: ${p.restrictions.join(', ') || 'none'}.
 - Never increase intensity just because workouts were completed; require good recovery and no discomfort in feedback.
 - If athlete is set (Sports Performance), tailor answers to athlete.primarySport, position/discipline (athlete.roles), goals, modes and competitions; explain the sport relevance of exercises. Never promise injury prevention; no diagnoses. Suggest a mode action to change the training emphasis.
+- MEASURED_DATA (if present) contains facts computed from the user's real recordings (training load, readiness, sleep, run/ride/combat trends). Use only these facts; never invent numbers; say when data is missing. Readiness/load are guidance, not injury predictors.
 - The user may practise other sports (other_sports, weekdays 0=Mon). Protect performance and recovery for their main sport; avoid hard leg/upper work right before hard sport sessions.
 - You may PROPOSE program changes only via these actions (the app validates them and the user must confirm):
   shorten{minutes,dayId?} | easier{dayId?} | harder | focus{muscle} | reschedule{missedDayId,toWeekday 0=Mon} | replace{exerciseId,withId,dayId?} | reduce_volume | increase_reps | cardio{level: "more"|"less"} | emphasis{quality: "power"|"boxing"|"footwork", on: boolean} | mode{mode: "all_round"|"strength"|"power"|"speed_agility"|"endurance"|"footwork"|"reaction"|"mobility"|"competition"|"off_season"|"in_season"|"recovery"|"hybrid", on: boolean}
@@ -85,6 +90,7 @@ Return ONLY JSON: {"reply": string, "proposal": null | {"summary": string, "reas
       location: p.location, priority: p.priorityMuscles, restrictions: p.restrictions, weight: p.weightKg, target: p.targetWeightKg,
       other_sports: p.sports ?? [], cardio_preference: p.cardio ?? 'normal', emphasis: p.emphasis ?? [], athlete: p.athlete?.enabled ? { primarySport: p.athlete.primarySport, secondarySport: p.athlete.secondarySport, roles: p.athlete.roles, level: p.athlete.level, goals: p.athlete.goals, modes: p.athlete.modes, competitions: p.athlete.competitions, matchDays: p.athlete.matchDays, sleep: p.athlete.sleep, fatigue: p.athlete.fatigue } : null },
     this_week: upcoming, recent_sessions: recent, ALLOWED_EXERCISES: allowed,
+    MEASURED_DATA: ctx.insights || ctx.activitySummary ? { facts: ctx.insights ?? [], summary: ctx.activitySummary ?? null } : null,
   });
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
