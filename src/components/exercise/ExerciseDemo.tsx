@@ -19,10 +19,13 @@ interface Frame { H: P; S: P; head: P; K: P; A: P; T: P; K2: P; A2: P; T2: P; E:
 function kin(j: Joints, view: PoseDef['view']): Frame {
   const H = { x: 0, y: 0 };
   if (view === 'front') {
+    // Front view: th/sh = leg angles (positive = outward), ua/fa = arm angles (positive = outward); left side mirrors (th2/sh2/ua2/fa2).
+    const mir = (p: P): P => ({ x: -p.x, y: p.y });
     const S = { x: 0, y: -L.t }, Sr = { x: 14, y: -L.t + 4 }, Sl = { x: -14, y: -L.t + 4 }, Hr = { x: 8, y: 0 }, Hl = { x: -8, y: 0 };
-    const K = add(Hr, dir(4, L.th)), A = add(K, dir(0, L.sh)), K2 = add(Hl, dir(-4, L.th)), A2 = add(K2, dir(0, L.sh));
+    const K = add(Hr, dir(j.th + 4, L.th)), A = add(K, dir(j.sh, L.sh));
+    const K2 = add(Hl, mir(dir((j.th2 ?? j.th) + 4, L.th))), A2 = add(K2, mir(dir(j.sh2 ?? j.sh, L.sh)));
     const E = add(Sr, dir(j.ua, L.ua)), W = add(E, dir(j.fa, L.fa));
-    const E2 = add(Sl, { x: -dir(j.ua, L.ua).x, y: dir(j.ua, L.ua).y }); const W2 = add(E2, { x: -dir(j.fa, L.fa).x, y: dir(j.fa, L.fa).y });
+    const E2 = add(Sl, mir(dir(j.ua2 ?? j.ua, L.ua))), W2 = add(E2, mir(dir(j.fa2 ?? j.fa, L.fa)));
     return { H, S, head: { x: 0, y: -L.t - 15 }, K, A, T: add(A, { x: 6, y: 0 }), K2, A2, T2: add(A2, { x: -6, y: 0 }), E, W, E2, W2, Hr, Hl, Sr, Sl };
   }
   const S = add(H, dir(j.t, L.t)), head = add(H, dir(j.t, L.t + 15));
@@ -36,8 +39,8 @@ function kin(j: Joints, view: PoseDef['view']): Frame {
 function interp(a: Joints, b: Joints, k: number): Joints {
   const o: any = {};
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    const av = (a as any)[key] ?? (key === 'th2' ? a.th : key === 'sh2' ? a.sh : key === 'ua2' ? a.ua : key === 'fa2' ? a.fa : key === 'lift' ? 0 : 90);
-    const bv = (b as any)[key] ?? (key === 'th2' ? b.th : key === 'sh2' ? b.sh : key === 'ua2' ? b.ua : key === 'fa2' ? b.fa : key === 'lift' ? 0 : 90);
+    const av = (a as any)[key] ?? (key === 'th2' ? a.th : key === 'sh2' ? a.sh : key === 'ua2' ? a.ua : key === 'fa2' ? a.fa : key === 'lift' || key === 'dx' ? 0 : 90);
+    const bv = (b as any)[key] ?? (key === 'th2' ? b.th : key === 'sh2' ? b.sh : key === 'ua2' ? b.ua : key === 'fa2' ? b.fa : key === 'lift' || key === 'dx' ? 0 : 90);
     o[key] = lerp(av, bv, k);
   }
   return o;
@@ -64,10 +67,13 @@ function frameAt(def: PoseDef, k: number): Frame {
   let j = interp(def.a, def.b, k);
   if (def.groundFoot) j = solveGround(j);
   const f = kin(j, def.view);
-  const ap = anchorPoint(f, def);
-  const lift = j.lift ?? 0;
+  const ap = def.anchor === 'ground'
+    ? { x: f.H.x, y: Math.max(f.A.y, f.A2.y, f.T.y, f.T2.y, f.K.y, f.K2.y, f.W.y, f.W2.y) }
+    : anchorPoint(f, def);
+  const lift = (j.lift ?? 0) + (def.arc ? Math.sin(Math.PI * k) * def.arc : 0);
+  const dx = j.dx ?? 0;
   const out: any = {};
-  for (const [key, p] of Object.entries(f)) out[key] = { x: (p as P).x - ap.x, y: (p as P).y - ap.y - lift };
+  for (const [key, p] of Object.entries(f)) out[key] = { x: (p as P).x - ap.x + dx, y: (p as P).y - ap.y - lift };
   return out as Frame;
 }
 
@@ -102,10 +108,11 @@ export function DemoSVG({ def, k, className, label }: { def: PoseDef; k: number;
   const layout = useLayout(def);
   const f = frameAt(def, k);
   const fA = useMemo(() => frameAt(def, 0), [def]);
+  const fB = useMemo(() => frameAt(def, 1), [def]);
   const hl = (l: 'arms' | 'legs' | 'torso') => def.hl.includes(l);
   const near = '#EDEDED', far = '#4A4A4A', lime = '#8ED1FC';
   const seg = (a: P, b: P, color: string, w: number, key: string) => <line key={key} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={w} strokeLinecap="round" />;
-  const floorY = def.anchor === 'hand' ? null : Math.max(f.A.y, f.A2.y, fA.A.y, fA.A2.y, f.T.y) + 5;
+  const floorY = def.anchor === 'hand' ? null : def.anchor === 'ground' ? 5 : Math.max(f.A.y, f.A2.y, fA.A.y, fA.A2.y, fB.A.y, fB.A2.y, f.T.y) + 5;
   const prop = () => {
     const w = f.W, w2 = f.W2;
     if (def.prop === 'bar') {
@@ -129,6 +136,9 @@ export function DemoSVG({ def, k, className, label }: { def: PoseDef; k: number;
       case 'dipbars': return <g><line x1={-30} y1={2} x2={30} y2={2} stroke="#8a8a8a" strokeWidth={4} strokeLinecap="round" /><line x1={22} y1={2} x2={22} y2={120} stroke="#303030" strokeWidth={4} /></g>;
       case 'mat': return floorY != null ? <rect x={layout.x + 10} y={floorY - 2} width={layout.size - 20} height={4} rx={2} fill="#0b1f2b" /> : null;
       case 'step': return <rect x={-40} y={0} width={44} height={10} rx={2} fill="#262626" />;
+      case 'box': return <rect x={-14} y={5} width={36} height={Math.max(8, (floorY ?? 40) - 5)} rx={3} fill="#262626" />;
+      case 'wall': { const x = Math.max(fA.W.x, fA.W2.x) + 4; return <rect x={x} y={(floorY ?? 0) - 150} width={6} height={150} fill="#262626" />; }
+      case 'wallback': { const x = Math.min(fA.H.x, fA.S.x) - 13; return <rect x={x - 6} y={(floorY ?? 0) - 150} width={6} height={150} fill="#262626" />; }
       default: return null;
     }
   };

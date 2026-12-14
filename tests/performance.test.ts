@@ -212,3 +212,9 @@ test('validation accepts athlete profiles and all 50 sports', () => {
   }
   assert.ok(SPORT_BY_ID.boxing && relevance(getExercise('med_ball_rotational_throw')!, targetQualities(ath('boxing'))) > relevance(getExercise('leg_extension')!, targetQualities(ath('boxing'))));
 });
+
+test('every exercise has an animation (no placeholders left)', async () => {
+  const { POSES } = await import('../src/components/exercise/poses');
+  for (const e of EXERCISES) assert.ok(e.demo.pose !== 'none' && (POSES as any)[e.demo.pose], `${e.id}: ${e.demo.pose}`);
+  for (const [k, d] of Object.entries(POSES as any)) for (const j of [(d as any).a, (d as any).b]) assert.ok(typeof j.ua === 'number' && typeof j.fa === 'number' && typeof j.t === 'number', `${k} complete joints`);
+});

@@ -392,9 +392,48 @@ const Q_OVERRIDE: Record<string, [string[], string[]]> = {
 };
 const IMPACT: Record<string, 0 | 1 | 2 | 3> = { box_jump: 2, broad_jump: 2, jump_squat: 2, burpee: 1, interval_run: 2, jump_rope: 1, skater_hops: 2, plyo_push_up: 2, lateral_shuffle: 1, mountain_climber: 1 };
 
-/** Athletic exercises whose existing animation is an accurate demonstration; all others show a placeholder. */
-const ACCURATE_POSE = new Set(['trap_bar_deadlift', 'front_squat', 'single_leg_calf_raise', 'weighted_pull_up', 'zone2_bike', 'threshold_bike', 'cadence_drill',
-  'airbike_sprints', 'push_press', 'depth_jump', 'walking_lunge', 'isometric_split_squat', 'box_jump']);
+/** Animation per exercise (pose library in components/exercise/poses.ts). Overrides the pose in the raw definitions. */
+const POSE_FOR: Record<string, PoseKey> = {
+  // original library — more specific movements now available
+  interval_run: 'run', brisk_walk: 'walk', jump_rope: 'rope', mountain_climber: 'crawl', med_ball_slam: 'slam', rower_intervals: 'rower',
+  broad_jump: 'broad_jump', skater_hops: 'lat_bound', ladder_in_out: 'line_hop', ladder_lateral_shuffle: 'shuffle', boxer_footwork: 'shuffle',
+  lateral_shuffle: 'shuffle', hanging_knee_raise: 'hang_raise', bird_dog: 'quadruped', pallof_press: 'cable_row',
+  // speed & agility
+  a_skip: 'skip', wall_drive: 'wall_drive', sprint_acceleration: 'accel', flying_sprint: 'run', sled_sprint: 'accel', sled_push: 'sled_push',
+  hill_sprint: 'accel', falling_start: 'accel', repeated_sprints: 'run', pro_agility_shuttle: 'shuffle', t_drill: 'shuffle', cone_zigzag: 'carioca',
+  reactive_cone_drill: 'tap', deceleration_drill: 'spanish', split_step_drill: 'split_step', backpedal_drill: 'run', carioca: 'carioca',
+  ladder_icky_shuffle: 'shuffle', fencing_lunge_drill: 'fence_lunge',
+  // power
+  lateral_bound: 'lat_bound', single_leg_hop: 'hop', pogo_jumps: 'pogo', depth_jump: 'jump', split_squat_jump: 'split_jump', line_hops: 'line_hop',
+  db_snatch: 'snatch', hang_power_clean: 'clean', push_press: 'press_overhead', trap_bar_jump: 'jump', med_ball_scoop_toss: 'scoop',
+  med_ball_shot_put: 'punch', explosive_step_up: 'stepup', sprawl: 'sprawl', med_ball_wall_ball: 'wallball', pop_up_drill: 'popup',
+  // rotation & combat
+  cable_woodchopper: 'chop', band_woodchopper: 'chop', landmine_rotation: 'chop', landmine_punch: 'punch', cable_punch: 'punch',
+  heavy_bag_kicks: 'kick', shadow_kickboxing: 'kick',
+  // reaction & coordination
+  tennis_ball_drop: 'accel', wall_ball_catch: 'catch', reaction_ball: 'shuffle', reaction_light_drill: 'tap', app_direction_drill: 'shuffle',
+  juggling: 'juggle', double_unders: 'rope',
+  // balance
+  single_leg_balance: 'balance', y_balance_reach: 'reach', balance_pad_stand: 'balance', single_leg_ball_toss: 'balance_toss',
+  single_leg_landing: 'hop', hip_airplane: 'sl_rdl',
+  // mobility
+  worlds_greatest_stretch: 'wgs', hip_90_90: 'hip_switch', cossack_squat: 'cossack', ankle_rocks: 'kneel_lunge', open_book: 'open_book',
+  cat_cow: 'quadruped', band_pass_through: 'pass_through', serratus_wall_slide: 'press_overhead', couch_stretch: 'couch', leg_swings: 'leg_swing',
+  adductor_rockback: 'rockback',
+  // strength & resilience
+  trap_bar_deadlift: 'hinge', front_squat: 'squat', single_leg_rdl: 'sl_rdl', nordic_curl: 'nordic', copenhagen_plank: 'plank', lateral_lunge: 'cossack',
+  walking_lunge: 'lunge', isometric_split_squat: 'lunge', wall_sit: 'wallsit', single_leg_press: 'legpress', seated_calf_raise: 'seated_calf',
+  single_leg_calf_raise: 'calf', tibialis_raise: 'tib', spanish_squat: 'spanish', eccentric_step_down: 'stepdown', single_leg_squat_box: 'sl_squat',
+  monster_walk: 'shuffle', sled_drag_backward: 'drag',
+  // upper body, grip & core
+  straight_arm_pulldown: 'sa_pulldown', cable_external_rotation: 'ext_rot', band_external_rotation: 'ext_rot', scapular_push_up: 'scap_pushup',
+  ytw_raise: 'prone_raise', single_arm_cable_row: 'cable_row', weighted_pull_up: 'pullup', dead_hang: 'hang', towel_hang: 'hang', plate_pinch: 'carry',
+  scapular_pull_up: 'hang', archer_push_up: 'pushup', wall_handstand_hold: 'handstand', hollow_body_hold: 'hollow', l_sit: 'lsit',
+  hanging_leg_raise: 'hang_raise', turkish_get_up: 'getup', bear_crawl: 'crawl', neck_isometrics: 'neck', band_swim_pull: 'swim_pull', overhead_carry: 'carry_oh',
+  // conditioning
+  zone2_bike: 'bike', threshold_bike: 'bike', cadence_drill: 'bike', airbike_sprints: 'bike', skierg_intervals: 'slam', rower_zone2: 'rower',
+  tempo_run: 'run', zone2_run: 'run', vo2_intervals: 'run', treadmill_incline_intervals: 'walk',
+};
 
 function safetyKeys(e: { pattern: Pattern; contraindications: Restriction[]; impact: number; difficulty: number }): string[] {
   const k = ['safe.pain'];
@@ -411,7 +450,7 @@ function fromAthletic(a: AthleticDef): Exercise {
   const base = {
     id: a.id, name: a.name, pattern: a.pattern, primary: a.primary, secondary: a.secondary, equipment: a.equipment, locations: locationsFor(a.equipment),
     difficulty: a.difficulty, compound: a.compound, contraindications: a.contra, instructions: a.steps, breathing: breathFor(a.pattern), mistakes: a.mistakes,
-    demo: { pose: (ACCURATE_POSE.has(a.id) ? a.pose : 'none') as PoseKey, verified: false },
+    demo: { pose: POSE_FOR[a.id] ?? a.pose, verified: false },
     qualities: a.q, qualities2: a.q2, impact: a.impact, regressions: a.reg ? [a.reg] : [], progressions: a.prog ? [a.prog] : [],
   };
   return { ...base, safety: safetyKeys({ ...base, contraindications: a.contra }) };
@@ -426,7 +465,7 @@ const CORE: Exercise[] = D.map(d => {
     equipment: d.equipment, locations: locationsFor(d.equipment), difficulty: d.difficulty,
     compound: !!d.compound, contraindications: contra,
     instructions: d.steps, breathing: d.breathing ?? breathFor(d.pattern), mistakes: d.mistakes,
-    demo: { pose: d.pose, verified: false },
+    demo: { pose: POSE_FOR[d.id] ?? d.pose, verified: false },
     qualities: q, qualities2: q2, impact, regressions: [], progressions: [], safety: [],
   };
   ex.safety = safetyKeys(ex);

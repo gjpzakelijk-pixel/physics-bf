@@ -86,6 +86,7 @@ export type PoseKey =
   | 'press_flat' | 'press_overhead' | 'row' | 'pulldown' | 'pullup' | 'squat' | 'hinge'
   | 'lunge' | 'curl' | 'triceps' | 'raise' | 'plank' | 'crunch' | 'calf' | 'pushup'
   | 'carry' | 'bridge' | 'legext' | 'legcurl' | 'jump' | 'dip' | 'fly' | 'punch' | 'bike'
+  | 'run' | 'accel' | 'skip' | 'wall_drive' | 'walk' | 'carry_oh' | 'sled_push' | 'drag' | 'shuffle' | 'carioca' | 'lat_bound' | 'line_hop' | 'split_step' | 'tap' | 'catch' | 'juggle' | 'ext_rot' | 'pass_through' | 'cossack' | 'hip_switch' | 'pogo' | 'rope' | 'hop' | 'broad_jump' | 'split_jump' | 'balance' | 'balance_toss' | 'reach' | 'sl_rdl' | 'sl_squat' | 'stepup' | 'stepdown' | 'nordic' | 'wallsit' | 'spanish' | 'legpress' | 'seated_calf' | 'tib' | 'slam' | 'scoop' | 'wallball' | 'snatch' | 'clean' | 'chop' | 'kick' | 'fence_lunge' | 'sprawl' | 'popup' | 'swim_pull' | 'sa_pulldown' | 'cable_row' | 'rower' | 'neck' | 'hang' | 'hang_raise' | 'lsit' | 'handstand' | 'hollow' | 'prone_raise' | 'open_book' | 'getup' | 'quadruped' | 'rockback' | 'crawl' | 'wgs' | 'kneel_lunge' | 'couch' | 'leg_swing' | 'scap_pushup'
   | 'none';   // no verified animation yet: the UI shows a clear placeholder + step-by-step text
 
 export interface Profile {
