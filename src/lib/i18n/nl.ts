@@ -149,6 +149,8 @@ export const nl: Partial<Record<DictKey, string>> = {
   'coach.shorten_next': 'Vandaag is een rustdag. Ik kan je volgende training ({day}) inkorten tot ongeveer {min} minuten: basisoefeningen blijven, hulpoefeningen gaan als eerste.',
   'coach.shorten_next_summary': 'Training van {day} inkorten tot ~{min} min',
   'pr.data': 'Gegevens & privacy',
+  'sync.failed': 'Nog niet opgeslagen', 'sync.retry': 'Opnieuw proberen',
+  'load.failed': 'Gegevens laden mislukt', 'load.failed_sub': 'Je gegevens zijn veilig. Controleer je internetverbinding en probeer het opnieuw.', 'load.retry': 'Opnieuw proberen',
   'auth.network': 'Kan de inlogserver niet bereiken. Controleer de instellingen.',
   'auth.tab_login': 'Inloggen', 'auth.tab_signup': 'Account aanmaken', 'auth.password': 'Wachtwoord (min. 8 tekens)', 'auth.password2': 'Herhaal wachtwoord',
   'auth.do_login': 'Inloggen', 'auth.do_signup': 'Account aanmaken', 'auth.pw_short': 'Gebruik minstens 8 tekens.', 'auth.pw_mismatch': 'De wachtwoorden zijn niet gelijk.',

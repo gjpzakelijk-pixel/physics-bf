@@ -25,11 +25,11 @@ export class SupabaseRepository implements Repository {
     const prof = await this.must(sb.from('user_profiles').select('*').eq('user_id', this.uid).maybeSingle());
     if (!prof) return null;
     const [user, goals, prefs, restr, progs, sessions, meas, recs] = await Promise.all([
-      this.must(sb.from('users').select('plan, locale').eq('id', this.uid).single()),
+      this.must(sb.from('users').select('plan, locale').eq('id', this.uid).maybeSingle()),
       this.must(sb.from('fitness_goals').select('goal, is_primary')),
       this.must(sb.from('exercise_preferences').select('exercise_id, preference')),
       this.must(sb.from('physical_restrictions').select('restriction, excluded_exercise_id, note')),
-      this.must(sb.from('workout_programs').select('*, workout_days(*, workout_exercises(*))').eq('is_active', true).limit(1)),
+      this.must(sb.from('workout_programs').select('*, workout_days(*, workout_exercises(*))').order('is_active', { ascending: false }).order('created_at', { ascending: false }).limit(1)),
       this.must(sb.from('workout_sessions').select('*, workout_days(client_id), completed_sets(*), user_feedback(*)').order('started_at', { ascending: true })),
       this.must(sb.from('progress_measurements').select('*').order('measured_at')),
       this.must(sb.from('ai_recommendations').select('*').order('created_at', { ascending: false }).limit(100)),
@@ -47,7 +47,7 @@ export class SupabaseRepository implements Repository {
       excludedExercises: (restr as Row[]).filter(r => r.excluded_exercise_id).map(r => r.excluded_exercise_id),
       restrictionNotes: (restr as Row[]).find(r => r.note)?.note ?? '',
       sports: p.sports ?? [],
-      locale: (user as Row).locale, units: 'metric',
+      locale: ((user as Row | null)?.locale ?? 'nl') as Profile['locale'], units: 'metric',
     };
     const prog = (progs as Row[])[0];
     let program: Program | null = null;
@@ -76,13 +76,15 @@ export class SupabaseRepository implements Repository {
     }
     return {
       ...emptyState(), ...meta,
-      profile, program, plan: (user as Row).plan,
+      profile, program, plan: ((user as Row | null)?.plan ?? 'free'),
       sessions: (sessions as Row[]).map(s => ({
         id: s.id, dayId: s.workout_days?.client_id ?? '', startedAt: s.started_at, finishedAt: s.finished_at ?? undefined,
         pausedMs: Number(s.paused_ms), status: s.status, exercises: s.exercises, skipped: s.skipped,
         sets: (s.completed_sets as Row[]).map(x => ({ exerciseId: x.exercise_id, setIndex: x.set_index, reps: x.reps, kg: +x.weight_kg, completed: x.completed, at: x.logged_at })),
-        feedback: s.user_feedback?.[0] ? { difficulty: s.user_feedback[0].difficulty, energy: s.user_feedback[0].energy, completedAll: s.user_feedback[0].completed_all,
-          discomfort: s.user_feedback[0].discomfort, discomfortNote: s.user_feedback[0].discomfort_note ?? undefined, recovery: s.user_feedback[0].recovery } : undefined,
+        feedback: (() => {
+          const f = Array.isArray(s.user_feedback) ? s.user_feedback[0] : s.user_feedback; // 1:1 relations come back as an object
+          return f ? { difficulty: f.difficulty, energy: f.energy, completedAll: f.completed_all, discomfort: f.discomfort, discomfortNote: f.discomfort_note ?? undefined, recovery: f.recovery } : undefined;
+        })(),
       })),
       measurements: (meas as Row[]).filter(m => m.weight_kg != null).map(m => ({ at: m.measured_at, weightKg: +m.weight_kg })),
       photos,
@@ -114,22 +116,27 @@ export class SupabaseRepository implements Repository {
   }
 
   async saveProgram(prog: Program) {
+    // Build the new version completely (inactive), and only then switch it active.
+    // If anything fails half-way, the previous program stays active and nothing is lost.
     const sb = this.sb, uid = this.uid;
-    await this.must(sb.from('workout_programs').update({ is_active: false }).eq('user_id', uid).eq('is_active', true));
     const row = await this.must(sb.from('workout_programs').insert({
       user_id: uid, split: prog.split, style: prog.style, weeks: prog.weeks, seed: prog.seed, version: prog.version,
-      rationale: prog.rationale, adjustments: prog.adjustments, is_active: true,
+      rationale: prog.rationale, adjustments: prog.adjustments, is_active: false,
     }).select('id').single()) as Row;
     const days = await this.must(sb.from('workout_days').insert(prog.days.map(d => ({
       program_id: row.id, user_id: uid, client_id: d.id, week: d.week, weekday: d.weekday, title: d.title, focus: d.focus,
-      warmup: d.warmup, cooldown: d.cooldown, est_minutes: d.estMinutes, deload: !!d.deload,
+      warmup: d.warmup, cooldown: d.cooldown, est_minutes: Math.round(d.estMinutes), deload: !!d.deload,
     }))).select('id, client_id')) as Row[];
-    this.dayUuid = new Map(days.map(d => [d.client_id, d.id]));
+    const map = new Map(days.map(d => [d.client_id as string, d.id as string]));
     const exRows = prog.days.flatMap(d => d.exercises.map((e, i) => ({
-      day_id: this.dayUuid.get(d.id), user_id: uid, position: i, exercise_id: e.exerciseId, sets: e.sets, reps_min: e.repsMin, reps_max: e.repsMax,
-      rest_sec: e.restSec, rpe: e.rpe, timed: !!e.timed, priority: !!e.priority, note: e.note ?? null,
+      day_id: map.get(d.id), user_id: uid, position: i, exercise_id: e.exerciseId, sets: Math.max(1, Math.round(e.sets)),
+      reps_min: Math.round(e.repsMin), reps_max: Math.round(Math.max(e.repsMin, e.repsMax)),
+      rest_sec: Math.round(e.restSec), rpe: Math.round(e.rpe * 10) / 10, timed: !!e.timed, priority: !!e.priority, note: e.note ?? null,
     })));
     if (exRows.length) await this.must(sb.from('workout_exercises').insert(exRows));
+    await this.must(sb.from('workout_programs').update({ is_active: false }).eq('user_id', uid).eq('is_active', true));
+    await this.must(sb.from('workout_programs').update({ is_active: true }).eq('id', row.id));
+    this.dayUuid = map;
   }
 
   async saveSession(s: Session) {

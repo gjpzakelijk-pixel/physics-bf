@@ -18,7 +18,7 @@ import { ImportDataSheet } from './profile/DataTransfer';
 type Tab = 'home' | 'training' | 'coach' | 'progress' | 'profile';
 
 export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSignIn?: () => void }) {
-  const { ready, state, t, today, activeSession, startSession } = useApp();
+  const { ready, state, t, today, activeSession, startSession, syncError, retrySync, loadError } = useApp();
   const [tab, setTab] = useState<Tab>('home');
   const [onboarding, setOnboarding] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -29,6 +29,19 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
   useEffect(() => { window.scrollTo({ top: 0 }); }, [tab]);
 
   if (!ready) return <Splash />;
+  // Never show the welcome/onboarding screen when loading failed — the user's data still exists.
+  if (loadError) return (
+    <div className="min-h-dvh grid place-items-center px-8 text-center">
+      <div className="max-w-[360px]">
+        <SharkLogo size={90} className="mx-auto mb-6" />
+        <h1 className="font-display uppercase font-bold text-3xl">{t('load.failed')}</h1>
+        <p className="text-white/70 text-[14px] mt-3">{t('load.failed_sub')}</p>
+        <p className="text-mute text-[11px] mt-3 break-words">{loadError}</p>
+        <Button size="lg" className="w-full mt-6" onClick={() => location.reload()}>{t('load.retry')}</Button>
+        {onSignOut && <Button variant="ghost" className="w-full mt-2" onClick={onSignOut}>{t('pr.signout')}</Button>}
+      </div>
+    </div>
+  );
   if (!state.profile || !state.program) {
     if (onboarding) return <Onboarding onDone={() => { setOnboarding(false); setTab('home'); }} onCancel={() => setOnboarding(false)} />;
     return <Welcome onStart={() => setOnboarding(true)} onSignIn={onSignIn} />;
@@ -78,6 +91,11 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
       </nav>
 
       {workoutId && <WorkoutMode sessionId={workoutId} onClose={() => setWorkoutId(null)} />}
+      {syncError && (
+        <button onClick={retrySync} className="fixed top-[max(env(safe-area-inset-top),8px)] left-1/2 -translate-x-1/2 z-[70] max-w-[92vw] px-4 py-2 rounded-full bg-[#3a1515] border border-[#6b2222] text-[#ffb0b0] text-[12.5px] font-semibold shadow-2xl">
+          {t('sync.failed')} · <span className="underline">{t('sync.retry')}</span>
+        </button>
+      )}
       <Toast msg={toastMsg} />
     </div>
   );

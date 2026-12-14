@@ -39,6 +39,9 @@ interface Ctx {
   clearSeed(): Promise<void>;
   setPlan(p: AppState['plan']): void;
   exportData(): Promise<void>;
+  syncError: string | null;
+  retrySync(): void;
+  loadError: string | null;
   snapshot(): string;
   importSnapshot(text: string): Promise<boolean>;
   deleteData(): Promise<void>;
@@ -53,6 +56,48 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
   const stateRef = useRef(state); stateRef.current = state;
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pendingSession = useRef<Session | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // ── Reliable persistence ─────────────────────────────────────────────
+  // Every write goes through one serial queue (no races between e.g. saving a program and a session).
+  // A failed write is kept (latest per key) and retried when the app comes back online / to the foreground,
+  // and the UI shows a banner, so data is never silently lost.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const failed = useRef(new Map<string, () => Promise<unknown>>());
+  const run = useCallback((key: string, job: () => Promise<unknown>) => {
+    const p = queue.current.then(job).then(
+      () => { failed.current.delete(key); if (!failed.current.size) setSyncError(null); },
+      (e: unknown) => { failed.current.set(key, job); setSyncError(e instanceof Error ? e.message : String(e)); console.warn('[physics-bf] save failed', key, e); },
+    );
+    queue.current = p;
+    return p;
+  }, []);
+  const retrySync = useCallback(() => { const jobs = [...failed.current.entries()]; jobs.forEach(([k, j]) => run(k, j)); }, [run]);
+  const NOT_QUEUED = new Set(['load', 'exportAll', 'savePhoto', 'deleteAll', 'replaceAll', 'kind']);
+  const q = useMemo(() => new Proxy(repo, {
+    get(target, prop: string) {
+      const v = (target as any)[prop];
+      if (typeof v !== 'function') return v;
+      if (NOT_QUEUED.has(prop)) return v.bind(target);
+      return (...args: any[]) => run(`${prop}:${args[0]?.id ?? args[0]?.at ?? ''}`, () => v.apply(target, args));
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [repo, run]);
+  const flushSession = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    const s = pendingSession.current; pendingSession.current = null;
+    if (s) run(`saveSession:${s.id}`, () => repo.saveSession(s));
+  }, [repo, run]);
+  // Save immediately when the app is hidden or closed; retry failed saves when it returns or goes online.
+  useEffect(() => {
+    const onVis = () => { if (document.visibilityState === 'hidden') flushSession(); else if (failed.current.size) retrySync(); };
+    const onHide = () => flushSession();
+    const onOnline = () => { if (failed.current.size) retrySync(); };
+    document.addEventListener('visibilitychange', onVis); window.addEventListener('pagehide', onHide); window.addEventListener('online', onOnline);
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide); window.removeEventListener('online', onOnline); };
+  }, [flushSession, retrySync]);
 
   useEffect(() => {
     repo.load().then(s => {
@@ -61,7 +106,7 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
         const nav = typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('nl') ? 'nl' : initialLocale;
         setLocaleState(nav as Locale);
       }
-    }).catch(e => console.error('[formai] load failed', e)).finally(() => setReady(true));
+    }).catch(e => { console.error('[physics-bf] load failed', e); setLoadError(e instanceof Error ? e.message : String(e)); }).finally(() => setReady(true));
   }, [repo, initialLocale]);
 
   const t = useMemo(() => makeT(locale), [locale]);
@@ -76,48 +121,49 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
   const setLocale = (l: Locale) => {
     setLocaleState(l);
     const p = stateRef.current.profile;
-    if (p) { const np = { ...p, locale: l }; patch({ profile: np }); repo.saveProfile(np); }
+    if (p) { const np = { ...p, locale: l }; patch({ profile: np }); q.saveProfile(np); }
   };
 
   const completeOnboarding = async (p: Profile) => {
     const program = generateProgram(p);
     patch({ profile: p, program });
-    await repo.saveProfile(p); await repo.saveProgram(program, true);
-    if (p.weightKg) { const m = { at: new Date().toISOString(), weightKg: p.weightKg }; setState(s => ({ ...s, measurements: [...s.measurements, m] })); await repo.saveMeasurement(m); }
+    await q.saveProfile(p); await q.saveProgram(program, true);
+    if (p.weightKg) { const m = { at: new Date().toISOString(), weightKg: p.weightKg }; setState(s => ({ ...s, measurements: [...s.measurements, m] })); await q.saveMeasurement(m); }
   };
 
   const regenerateWith = async (p: Profile) => {
     const program = generateProgram(p, { seed: Date.now() % 1e9 });
-    patch({ program, pendingAdapt: null }); await repo.saveProgram(program, true);
+    patch({ program, pendingAdapt: null }); await q.saveProgram(program, true);
   };
   const updateProfile = async (p: Profile, regen: boolean) => {
-    patch({ profile: p }); setLocaleState(p.locale); await repo.saveProfile(p);
+    patch({ profile: p }); setLocaleState(p.locale); await q.saveProfile(p);
     if (regen) await regenerateWith(p);
   };
   const regenerate = async () => { if (stateRef.current.profile) await regenerateWith(stateRef.current.profile); };
 
   const setPreference = async (exId: string, pref: Preference) => {
     const p = stateRef.current.profile; if (!p) return;
-    const np = { ...p, preferences: { ...p.preferences, [exId]: pref } }; patch({ profile: np }); await repo.saveProfile(np);
+    const np = { ...p, preferences: { ...p.preferences, [exId]: pref } }; patch({ profile: np }); await q.saveProfile(np);
   };
   const excludeExercise = async (exId: string) => {
     const p = stateRef.current.profile; if (!p) return;
-    const np = { ...p, excludedExercises: [...new Set([...p.excludedExercises, exId])] }; patch({ profile: np }); await repo.saveProfile(np);
+    const np = { ...p, excludedExercises: [...new Set([...p.excludedExercises, exId])] }; patch({ profile: np }); await q.saveProfile(np);
   };
 
   const startSession = (day: WorkoutDay): Session => {
     const s: Session = { id: crypto.randomUUID(), dayId: day.id, startedAt: new Date().toISOString(), pausedMs: 0, status: 'active', exercises: JSON.parse(JSON.stringify(day.exercises)), skipped: [], sets: [] };
-    setState(st => ({ ...st, sessions: [...st.sessions, s] })); repo.saveSession(s);
+    setState(st => ({ ...st, sessions: [...st.sessions, s] })); q.saveSession(s);
     return s;
   };
   // Autosave: state updates immediately, persistence is debounced.
   const saveSession = (s: Session) => {
     setState(st => ({ ...st, sessions: st.sessions.map(x => (x.id === s.id ? s : x)) }));
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => repo.saveSession(s).catch(e => console.warn('[formai] autosave failed', e)), 600);
+    pendingSession.current = s;
+    saveTimer.current = setTimeout(flushSession, 400);
   };
   const finishSession = async (s: Session, fb: Feedback) => {
-    clearTimeout(saveTimer.current);
+    clearTimeout(saveTimer.current); pendingSession.current = null;
     const before = computePRs(stateRef.current.sessions.filter(x => x.status === 'finished'));
     const done: Session = { ...s, status: 'finished', finishedAt: s.finishedAt ?? new Date().toISOString(), feedback: fb };
     const sessions = stateRef.current.sessions.map(x => (x.id === s.id ? done : x));
@@ -128,11 +174,11 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
     const proposal = can(stateRef.current.plan, 'adaptive_coach') ? analyzeFeedback(sessions.filter(x => !stateRef.current.seedSessionIds.includes(x.id)), p) : null;
     const next = { ...stateRef.current, sessions, pendingAdapt: proposal };
     setState(next);
-    await repo.saveSession(done); await repo.saveMeta(meta(next));
+    await q.saveSession(done); await q.saveMeta(meta(next));
     return { newPRs };
   };
   const discardSession = async (id: string) => {
-    setState(st => ({ ...st, sessions: st.sessions.filter(s => s.id !== id) })); await repo.deleteSessions([id]);
+    setState(st => ({ ...st, sessions: st.sessions.filter(s => s.id !== id) })); await q.deleteSessions([id]);
   };
 
   const canAdjust = () => {
@@ -143,7 +189,7 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
 
   const record = async (p: Proposal, source: Recommendation['source'], status: Recommendation['status'], prompt?: string) => {
     const r: Recommendation = { id: crypto.randomUUID(), at: new Date().toISOString(), source, prompt, actions: p.actions, reasons: p.reasons, status };
-    setState(s => ({ ...s, recommendations: [r, ...s.recommendations] })); await repo.saveRecommendation(r);
+    setState(s => ({ ...s, recommendations: [r, ...s.recommendations] })); await q.saveRecommendation(r);
   };
 
   const applyProposal = async (prop: Proposal, source: Recommendation['source'], prompt?: string) => {
@@ -154,14 +200,14 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
     const aiUsage = { week: wk, count: (st.aiUsage.week === wk ? st.aiUsage.count : 0) + 1 };
     const next = { ...st, program, profile, aiUsage, pendingAdapt: st.pendingAdapt === prop ? null : st.pendingAdapt };
     setState(next);
-    await repo.saveProgram(program, true);
-    if (JSON.stringify(profile) !== JSON.stringify(st.profile)) await repo.saveProfile(profile);
-    await repo.saveMeta(meta(next));
+    await q.saveProgram(program, true);
+    if (JSON.stringify(profile) !== JSON.stringify(st.profile)) await q.saveProfile(profile);
+    await q.saveMeta(meta(next));
     await record(prop, source, 'accepted', prompt);
     return changes;
   };
   const rejectProposal = async (prop: Proposal, source: Recommendation['source'], prompt?: string) => { await record(prop, source, 'rejected', prompt); };
-  const dismissAdapt = () => { const next = { ...stateRef.current, pendingAdapt: null }; setState(next); repo.saveMeta(meta(next)); };
+  const dismissAdapt = () => { const next = { ...stateRef.current, pendingAdapt: null }; setState(next); q.saveMeta(meta(next)); };
 
   const askCoach = async (text: string): Promise<CoachReply & { mode: CoachMode }> => {
     const st = stateRef.current;
@@ -180,7 +226,7 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
   const logWeight = async (kg: number) => {
     const m = { at: new Date().toISOString(), weightKg: kg };
     const p = stateRef.current.profile ? { ...stateRef.current.profile, weightKg: kg } : null;
-    setState(s => ({ ...s, measurements: [...s.measurements, m], profile: p })); await repo.saveMeasurement(m); if (p) await repo.saveProfile(p);
+    setState(s => ({ ...s, measurements: [...s.measurements, m], profile: p })); await q.saveMeasurement(m); if (p) await q.saveProfile(p);
   };
   const addPhoto = async (dataUrl: string) => { const ph = await repo.savePhoto(dataUrl); setState(s => ({ ...s, photos: [...s.photos, ph] })); };
 
@@ -189,16 +235,16 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
     const { sessions, measurements } = buildSeedHistory(st.program, st.profile.weightKg);
     const next = { ...st, sessions: [...sessions, ...st.sessions.filter(s => !s.id.startsWith('seed-'))], measurements: [...measurements, ...st.measurements], seedSessionIds: sessions.map(s => s.id) };
     setState(next);
-    for (const s of sessions) await repo.saveSession(s);
-    for (const m of measurements) await repo.saveMeasurement(m);
-    await repo.saveMeta(meta(next));
+    for (const s of sessions) await q.saveSession(s);
+    for (const m of measurements) await q.saveMeasurement(m);
+    await q.saveMeta(meta(next));
   };
   const clearSeed = async () => {
     const st = stateRef.current;
     const next = { ...st, sessions: st.sessions.filter(s => !st.seedSessionIds.includes(s.id)), seedSessionIds: [] };
-    setState(next); await repo.deleteSessions(st.seedSessionIds); await repo.saveMeta(meta(next));
+    setState(next); await q.deleteSessions(st.seedSessionIds); await q.saveMeta(meta(next));
   };
-  const setPlan = (plan: AppState['plan']) => { const next = { ...stateRef.current, plan }; setState(next); repo.saveMeta(meta(next)); };
+  const setPlan = (plan: AppState['plan']) => { const next = { ...stateRef.current, plan }; setState(next); q.saveMeta(meta(next)); };
 
   const exportData = async () => {
     const blob = await repo.exportAll(stateRef.current);
@@ -226,6 +272,6 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
 
   const value: Ctx = { ready, state, t, locale, repoKind: repo.kind, currentWeek, today, activeSession, setLocale, completeOnboarding, updateProfile, regenerate,
     setPreference, excludeExercise, startSession, saveSession, finishSession, discardSession, applyProposal, rejectProposal, dismissAdapt, askCoach, canAdjust,
-    logWeight, addPhoto, loadSeed, clearSeed, setPlan, exportData, snapshot, importSnapshot, deleteData };
+    logWeight, addPhoto, loadSeed, clearSeed, setPlan, exportData, snapshot, importSnapshot, deleteData, syncError, retrySync, loadError };
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

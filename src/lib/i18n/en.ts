@@ -158,6 +158,8 @@ export const en = {
   'coach.shorten_next': 'Today is a rest day. I can trim your next workout ({day}) to about {min} minutes: main lifts stay, accessory volume goes first.',
   'coach.shorten_next_summary': 'Shorten {day}’s workout to ~{min} min',
   'pr.data': 'Data & privacy',
+  'sync.failed': 'Not saved yet', 'sync.retry': 'Try again',
+  'load.failed': 'Could not load your data', 'load.failed_sub': 'Your data is safe. Check your internet connection and try again.', 'load.retry': 'Try again',
   'auth.network': 'Could not reach the login server. Check the setup.',
   'auth.tab_login': 'Log in', 'auth.tab_signup': 'Create account', 'auth.password': 'Password (min. 8 characters)', 'auth.password2': 'Repeat password',
   'auth.do_login': 'Log in', 'auth.do_signup': 'Create account', 'auth.pw_short': 'Use at least 8 characters.', 'auth.pw_mismatch': 'The passwords don’t match.',
