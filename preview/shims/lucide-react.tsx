@@ -54,3 +54,4 @@ export const Timer = mk('Timer', c(12, 14, 8) + p('M10 2h4M12 14V10'));
 export const Shield = mk('Shield', p('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'));
 export const Crown = mk('Crown', p('M3 8l4 4 5-7 5 7 4-4-2 11H5z'));
 export const Bot = mk('Bot', '<rect x="4" y="8" width="16" height="12" rx="3"/>' + p('M12 4v4M9 13h.01M15 13h.01M2 14h2M20 14h2'));
+export const Activity = mk('Activity', p('M22 12h-4l-3 9L9 3l-3 9H2'));

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkoutDay } from '@/lib/engine/types';
 import { useApp } from '@/lib/store/app-store';
 import { AnimatePresence, motion } from '@/ui/motion';
-import { Bot, Dumbbell, Home, TrendingUp, User } from '@/ui/icons';
+import { Activity, Bot, Dumbbell, Home, TrendingUp, User, Zap } from '@/ui/icons';
 import { Button, Toast, cx } from '@/ui/primitives';
 import { SharkLogo } from '@/ui/SharkLogo';
 import { Coach } from './coach/Coach';
@@ -17,7 +17,7 @@ import { ImportDataSheet } from './profile/DataTransfer';
 import { PerformanceHub } from './performance/PerformanceHub';
 import { ActivitiesHub } from './activity/ActivitiesHub';
 
-type Tab = 'home' | 'training' | 'coach' | 'progress' | 'profile';
+type Tab = 'home' | 'training' | 'coach' | 'perf' | 'acts' | 'progress' | 'profile';
 
 export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSignIn?: () => void }) {
   const { ready, state, t, today, activeSession, startSession, syncError, retrySync, loadError } = useApp();
@@ -26,8 +26,6 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
   const [editing, setEditing] = useState(false);
   const [workoutId, setWorkoutId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [perf, setPerf] = useState(false);
-  const [acts, setActs] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const toast = useCallback((m: string) => { setToastMsg(m); clearTimeout(timer.current); timer.current = setTimeout(() => setToastMsg(null), 2600); }, []);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [tab]);
@@ -60,7 +58,8 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
 
   const NAV: { id: Tab; icon: any; label: string }[] = [
     { id: 'home', icon: Home, label: t('nav.home') }, { id: 'training', icon: Dumbbell, label: t('nav.training') },
-    { id: 'coach', icon: Bot, label: t('nav.coach') }, { id: 'progress', icon: TrendingUp, label: t('nav.progress') }, { id: 'profile', icon: User, label: t('nav.profile') },
+    { id: 'coach', icon: Bot, label: t('nav.coach_short') }, { id: 'perf', icon: Zap, label: t('nav.perf') }, { id: 'acts', icon: Activity, label: t('nav.acts') },
+    { id: 'progress', icon: TrendingUp, label: t('nav.progress') }, { id: 'profile', icon: User, label: t('nav.profile') },
   ];
 
   return (
@@ -68,25 +67,30 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
       <main className="max-w-[520px] mx-auto px-5 pt-[max(env(safe-area-inset-top),16px)] pb-32">
         <AnimatePresence mode="wait">
           <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-            {tab === 'home' && <Dashboard onStart={() => start()} goTraining={() => setTab('training')} toast={toast} openPerf={() => setPerf(true)} openActs={() => setActs(true)} />}
-            {tab === 'training' && <Training onStartDay={d => start(d)} openPerf={() => setPerf(true)} />}
+            {tab === 'home' && <>
+              <Dashboard onStart={() => start()} goTraining={() => setTab('training')} toast={toast} openPerf={() => setTab('perf')} openActs={() => setTab('acts')} />
+              <div className="mt-10"><Progress toast={toast} /></div>
+            </>}
+            {tab === 'training' && <Training onStartDay={d => start(d)} openPerf={() => setTab('perf')} />}
             {tab === 'coach' && <Coach />}
-            {tab === 'progress' && <Progress toast={toast} openActs={() => setActs(true)} />}
+            {tab === 'perf' && <PerformanceHub open inline onClose={() => setTab('home')} onStartDay={d => start(d)} goCoach={() => setTab('coach')} goTraining={() => setTab('training')} toast={toast} />}
+            {tab === 'acts' && <ActivitiesHub open inline onClose={() => setTab('home')} toast={toast} goCoach={() => setTab('coach')} />}
+            {tab === 'progress' && <Progress toast={toast} openActs={() => setTab('acts')} />}
             {tab === 'profile' && <ProfileScreen onEdit={() => setEditing(true)} onSignOut={onSignOut} toast={toast} />}
           </motion.div>
         </AnimatePresence>
       </main>
 
       <nav className="fixed bottom-0 inset-x-0 z-30 pb-[max(env(safe-area-inset-bottom),10px)] pt-2 bg-gradient-to-t from-ink via-ink/95 to-transparent" aria-label="Main">
-        <div className="max-w-[520px] mx-auto px-4">
-          <div className="flex items-center justify-between rounded-full bg-[#141414]/90 backdrop-blur-xl border border-line px-2 h-[64px]">
+        <div className="max-w-[520px] mx-auto px-2">
+          <div className="flex items-center justify-between rounded-full bg-[#141414]/90 backdrop-blur-xl border border-line px-1 h-[64px]">
             {NAV.map(n => {
               const on = tab === n.id; const I = n.icon;
               return (
-                <button key={n.id} onClick={() => setTab(n.id)} aria-current={on ? 'page' : undefined} className="relative flex-1 h-12 flex flex-col items-center justify-center gap-0.5">
-                  {on && <motion.span layoutId="nav-pill" className="absolute inset-x-1.5 inset-y-0 rounded-full bg-white/[0.07]" transition={{ type: 'spring', damping: 30, stiffness: 400 }} />}
-                  <I size={20} className={cx('relative transition', on ? 'text-lime' : 'text-white/55')} strokeWidth={on ? 2.4 : 2} />
-                  <span className={cx('relative text-[10px] font-semibold tracking-wide', on ? 'text-white' : 'text-white/45')}>{n.label}</span>
+                <button key={n.id} onClick={() => setTab(n.id)} aria-current={on ? 'page' : undefined} className="relative flex-1 min-w-0 h-12 flex flex-col items-center justify-center gap-0.5">
+                  {on && <motion.span layoutId="nav-pill" className="absolute inset-x-0.5 inset-y-0 rounded-full bg-white/[0.07]" transition={{ type: 'spring', damping: 30, stiffness: 400 }} />}
+                  <I size={19} className={cx('relative transition', on ? 'text-lime' : 'text-white/55')} strokeWidth={on ? 2.4 : 2} />
+                  <span className={cx('relative text-[9px] font-semibold tracking-tight whitespace-nowrap', on ? 'text-white' : 'text-white/45')}>{n.label}</span>
                 </button>
               );
             })}
@@ -94,8 +98,6 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
         </div>
       </nav>
 
-      <PerformanceHub open={perf} onClose={() => setPerf(false)} onStartDay={d => start(d)} goCoach={() => setTab('coach')} goTraining={() => setTab('training')} toast={toast} />
-      <ActivitiesHub open={acts} onClose={() => setActs(false)} toast={toast} goCoach={() => setTab('coach')} />
       {workoutId && <WorkoutMode sessionId={workoutId} onClose={() => setWorkoutId(null)} />}
       {syncError && (
         <button onClick={retrySync} className="fixed top-[max(env(safe-area-inset-top),8px)] left-1/2 -translate-x-1/2 z-[70] max-w-[92vw] px-4 py-2 rounded-full bg-[#3a1515] border border-[#6b2222] text-[#ffb0b0] text-[12.5px] font-semibold shadow-2xl">

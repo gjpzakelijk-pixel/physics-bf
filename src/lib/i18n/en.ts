@@ -3,7 +3,7 @@ export const en = {
   'app.name': 'Physics BF',
   'app.tagline': 'Your AI personal trainer.',
   'mode.local': 'Local mode', 'mode.simulated': 'Simulated coach (rule-based)', 'mode.live': 'Live AI',
-  'nav.home': 'Home', 'nav.training': 'Training', 'nav.coach': 'AI Coach', 'nav.progress': 'Progress', 'nav.profile': 'Profile',
+  'nav.coach_short': 'Coach', 'nav.perf': 'Sport', 'nav.acts': 'Activity', 'nav.home': 'Home', 'nav.training': 'Training', 'nav.coach': 'AI Coach', 'nav.progress': 'Progress', 'nav.profile': 'Profile',
   'common.next': 'Continue', 'common.back': 'Back', 'common.save': 'Save', 'common.cancel': 'Cancel', 'common.close': 'Close',
   'common.confirm': 'Confirm', 'common.apply': 'Apply changes', 'common.min': 'min', 'common.kg': 'kg', 'common.sec': 'sec',
   'common.reps': 'reps', 'common.sets': 'sets', 'common.rest': 'Rest', 'common.optional': 'optional', 'common.week': 'Week',

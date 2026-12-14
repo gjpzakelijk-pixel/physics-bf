@@ -23,19 +23,18 @@ import { TestsPanel } from './TestsPanel';
 type Tab = 'home' | 'profile' | 'plan' | 'dashboard' | 'tests' | 'calendar' | 'recovery' | 'drills' | 'library';
 const TABS: Tab[] = ['home', 'profile', 'plan', 'dashboard', 'tests', 'calendar', 'recovery', 'drills', 'library'];
 
-export function PerformanceHub({ open, onClose, onStartDay, goCoach, goTraining, toast }: {
-  open: boolean; onClose: () => void; onStartDay: (d: WorkoutDay) => void; goCoach: () => void; goTraining: () => void; toast: (m: string) => void;
+export function PerformanceHub({ open, inline, onClose, onStartDay, goCoach, goTraining, toast }: {
+  open: boolean; inline?: boolean; onClose: () => void; onStartDay: (d: WorkoutDay) => void; goCoach: () => void; goTraining: () => void; toast: (m: string) => void;
 }) {
   const { t, state } = useApp();
   const athlete = state.profile ? athleteOf(state.profile) : null;
   const [tab, setTab] = useState<Tab>(athlete ? 'home' : 'profile');
-  if (!open || typeof document === 'undefined') return null;
+  if (!inline && (!open || typeof document === 'undefined')) return null;
   const active = athlete ? tab : 'profile';
-  return createPortal(
-    <div className="fixed inset-0 z-40 bg-ink overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label={t('perf.title')}>
-      <div className="max-w-[520px] mx-auto px-5 pt-[max(env(safe-area-inset-top),14px)] pb-16">
+  const body = (
+      <div className={inline ? 'pt-2' : 'max-w-[520px] mx-auto px-5 pt-[max(env(safe-area-inset-top),14px)] pb-16'}>
         <div className="flex items-center gap-3 mb-4">
-          <button onClick={onClose} aria-label={t('perf.back')} className="size-10 grid place-items-center rounded-full bg-graphite border border-line"><ChevronLeft size={20} /></button>
+          {!inline && <button onClick={onClose} aria-label={t('perf.back')} className="size-10 grid place-items-center rounded-full bg-graphite border border-line"><ChevronLeft size={20} /></button>}
           <div><Eyebrow>{athlete ? t(`sport.${athlete.primarySport}`) : t('perf.sub')}</Eyebrow><div className="font-display uppercase font-bold text-2xl leading-none mt-1">{t('perf.title')}</div></div>
         </div>
         {athlete && (
@@ -54,7 +53,10 @@ export function PerformanceHub({ open, onClose, onStartDay, goCoach, goTraining,
         {active === 'drills' && <DrillsPanel sport={athlete?.primarySport} />}
         {active === 'library' && <LibraryPanel />}
       </div>
-    </div>,
+  );
+  if (inline) return body;
+  return createPortal(
+    <div className="fixed inset-0 z-40 bg-ink overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label={t('perf.title')}>{body}</div>,
     document.body,
   );
 }

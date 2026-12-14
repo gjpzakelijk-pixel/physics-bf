@@ -4,7 +4,7 @@ import type { DictKey } from './en';
 export const nl: Partial<Record<DictKey, string>> = {
   'app.tagline': 'Jouw AI personal trainer.',
   'mode.local': 'Lokale modus', 'mode.simulated': 'Gesimuleerde coach (regelgebaseerd)', 'mode.live': 'Live AI',
-  'nav.home': 'Home', 'nav.training': 'Training', 'nav.coach': 'AI Coach', 'nav.progress': 'Voortgang', 'nav.profile': 'Profiel',
+  'nav.coach_short': 'Coach', 'nav.perf': 'Prestatie', 'nav.acts': 'Activiteit', 'nav.home': 'Home', 'nav.training': 'Training', 'nav.coach': 'AI Coach', 'nav.progress': 'Voortgang', 'nav.profile': 'Profiel',
   'common.next': 'Verder', 'common.back': 'Terug', 'common.save': 'Opslaan', 'common.cancel': 'Annuleren', 'common.close': 'Sluiten',
   'common.confirm': 'Bevestigen', 'common.apply': 'Wijzigingen toepassen', 'common.min': 'min', 'common.kg': 'kg', 'common.sec': 'sec',
   'common.reps': 'herh.', 'common.sets': 'sets', 'common.rest': 'Rust', 'common.optional': 'optioneel', 'common.week': 'Week',

@@ -30,7 +30,7 @@ const DAY = 864e5;
 const START_SPORTS: ActivitySport[] = ['run', 'walk', 'ride', 'mtb', 'trail_run', 'hike', 'outdoor_intervals', 'indoor_ride', 'swim_open'];
 const PERIODS = [1, 7, 30, 90, 182, 365] as const;
 
-export function ActivitiesHub({ open, onClose, toast, goCoach }: { open: boolean; onClose: () => void; toast: (m: string) => void; goCoach: () => void }) {
+export function ActivitiesHub({ open, inline, onClose, toast, goCoach }: { open: boolean; inline?: boolean; onClose: () => void; toast: (m: string) => void; goCoach: () => void }) {
   const { t, locale, state } = useApp();
   const [tab, setTab] = useState<Tab>('start');
   const [startSport, setStartSport] = useState<ActivitySport | null>(null);
@@ -38,15 +38,14 @@ export function ActivitiesHub({ open, onClose, toast, goCoach }: { open: boolean
   const [view, setView] = useState<{ a: Activity; isNew?: boolean } | null>(null);
   const [combat, setCombat] = useState(false);
   const [rec, setRec] = useState<RecSnapshot | null>(null);
-  useEffect(() => { if (open) setRec(readRecovery()); }, [open]);
-  if (!open || typeof document === 'undefined') return null;
+  useEffect(() => { if (open || inline) setRec(readRecovery()); }, [open, inline]);
+  if (!inline && (!open || typeof document === 'undefined')) return null;
   const consentGps = state.activitySettings.consent.gps;
 
-  return createPortal(
-    <div className="fixed inset-0 z-40 bg-ink overflow-y-auto overscroll-contain" role="dialog" aria-modal="true">
-      <div className="max-w-[520px] mx-auto px-5 pt-[max(env(safe-area-inset-top),14px)] pb-16">
+  const body = (<>
+      <div className={inline ? 'pt-2' : 'max-w-[520px] mx-auto px-5 pt-[max(env(safe-area-inset-top),14px)] pb-16'}>
         <div className="flex items-center gap-3 mb-4">
-          <button onClick={onClose} aria-label={t('perf.back')} className="size-10 grid place-items-center rounded-full bg-graphite border border-line"><ChevronLeft size={20} /></button>
+          {!inline && <button onClick={onClose} aria-label={t('perf.back')} className="size-10 grid place-items-center rounded-full bg-graphite border border-line"><ChevronLeft size={20} /></button>}
           <div><Eyebrow>{t('act.hub_sub')}</Eyebrow><div className="font-display uppercase font-bold text-2xl leading-none mt-1">{t('act.hub_title')}</div></div>
         </div>
         <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5 pb-4 sticky top-0 z-10 bg-ink/95 backdrop-blur pt-1">
@@ -89,7 +88,10 @@ export function ActivitiesHub({ open, onClose, toast, goCoach }: { open: boolean
         {view && <ActivityDetail activity={view.a} isNew={view.isNew} onSaved={() => { setView(null); toast(t('act.saved')); setTab('history'); }} onDeleted={() => setView(null)} />}
       </Sheet>
       {live && <LiveActivity config={live.config} resume={live.resume} onClose={() => setLive(null)} onDone={a => { setLive(null); setView({ a, isNew: true }); }} />}
-    </div>,
+  </>);
+  if (inline) return body;
+  return createPortal(
+    <div className="fixed inset-0 z-40 bg-ink overflow-y-auto overscroll-contain" role="dialog" aria-modal="true">{body}</div>,
     document.body,
   );
 }
