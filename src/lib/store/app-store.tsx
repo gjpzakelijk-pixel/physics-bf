@@ -1,5 +1,6 @@
 'use client';
 // Central client state. UI talks to this; persistence is delegated to a Repository (local or Supabase).
+import type { Checkin, FoodLog, NutritionDoc } from '../nutrition/state';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { analyzeFeedback, applyActions, type CoachAction, type Proposal } from '../engine/adapt';
 import { coachRespond, type CoachReply } from '../engine/coach';
@@ -63,6 +64,12 @@ interface Ctx {
   saveRoute(r: PlannedRoute): Promise<void>;
   deleteRoute(id: string): Promise<void>;
   setActivitySettings(s: ActivitySettings): Promise<void>;
+  /** Nutrition: merge into the stored nutrition record (prefs, memory, plan, water, extras) */
+  saveNutrition(patch: Partial<NutritionDoc>): Promise<void>;
+  logFood(l: FoodLog): Promise<void>;
+  deleteFood(id: string): Promise<void>;
+  addWater(date: string, ml: number): Promise<void>;
+  saveNutritionCheckin(c: Checkin): Promise<void>;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -368,11 +375,21 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
   const saveRoute = async (r: PlannedRoute) => { upsertList('routes', r); await q.saveRoute(r); };
   const deleteRoute = async (id: string) => { setState(s => ({ ...s, routes: s.routes.filter(x => x.id !== id) })); await q.deleteRoute(id); };
   const setActivitySettings = async (s2: ActivitySettings) => { setState(s => ({ ...s, activitySettings: s2 })); await q.saveActivitySettings(s2); };
+  const nutritionDoc = (n: AppState['nutrition']): NutritionDoc => ({ prefs: n.prefs, memory: n.memory, plan: n.plan, water: n.water, extras: n.extras });
+  const saveNutrition = async (p2: Partial<NutritionDoc>) => {
+    const next = { ...stateRef.current.nutrition, ...p2 }; stateRef.current = { ...stateRef.current, nutrition: next };
+    setState(s => ({ ...s, nutrition: { ...s.nutrition, ...p2 } })); await q.saveNutrition(nutritionDoc(next));
+  };
+  const logFood = async (l: FoodLog) => { setState(s => ({ ...s, nutrition: { ...s.nutrition, logs: [...s.nutrition.logs.filter(x => x.id !== l.id), l] } })); await q.saveFoodLog(l); };
+  const deleteFood = async (id: string) => { setState(s => ({ ...s, nutrition: { ...s.nutrition, logs: s.nutrition.logs.filter(x => x.id !== id) } })); await q.deleteFoodLog(id); };
+  const addWater = async (date: string, ml: number) => { const w = stateRef.current.nutrition.water; await saveNutrition({ water: { ...w, [date]: Math.max(0, (w[date] ?? 0) + ml) } }); };
+  const saveNutritionCheckin = async (c: Checkin) => { setState(s => ({ ...s, nutrition: { ...s.nutrition, checkins: [...s.nutrition.checkins.filter(x => x.id !== c.id), c] } })); await q.saveCheckin(c); };
   const deleteData = async () => { await repo.deleteAll(); setState(emptyState()); onSignOut?.(); };
 
   const value: Ctx = { ready, state, t, locale, repoKind: repo.kind, currentWeek, today, activeSession, setLocale, completeOnboarding, updateProfile, regenerate,
     setPreference, excludeExercise, startSession, saveSession, finishSession, discardSession, applyProposal, rejectProposal, dismissAdapt, askCoach, canAdjust,
     logWeight, addPhoto, loadSeed, clearSeed, setPlan, exportData, snapshot, importSnapshot, deleteData, syncError, retrySync, loadError, addTest, deleteTest, checkin,
-    saveActivity, deleteActivity, ensureSamples, importMetrics, deleteMetrics, saveGoal, deleteGoal, saveRoute, deleteRoute, setActivitySettings };
+    saveActivity, deleteActivity, ensureSamples, importMetrics, deleteMetrics, saveGoal, deleteGoal, saveRoute, deleteRoute, setActivitySettings,
+    saveNutrition, logFood, deleteFood, addWater, saveNutritionCheckin };
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

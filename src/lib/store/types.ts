@@ -3,6 +3,7 @@ import type { Measurement, Program, Profile, Session } from '../engine/types';
 import type { TestResult } from '../engine/performance/tests';
 import type { Activity, ActivitySettings, DailyMetric, Goal, PlannedRoute, Sample } from '../activity/types';
 import { defaultActivitySettings } from '../activity/types';
+import { emptyNutrition, type Checkin, type FoodLog, type NutritionDoc, type NutritionState } from '../nutrition/state';
 
 export type Plan = 'free' | 'premium';
 
@@ -24,6 +25,8 @@ export interface AppState {
   goals: Goal[];
   routes: PlannedRoute[];
   activitySettings: ActivitySettings;
+  /** Nutrition coach (owner-only) */
+  nutrition: NutritionState;
   plan: Plan;
   /** ids of sessions that were inserted as development seed data (never mixed up with real data) */
   seedSessionIds: string[];
@@ -32,7 +35,7 @@ export interface AppState {
 }
 
 export const emptyState = (): AppState => ({
-  profile: null, program: null, sessions: [], measurements: [], photos: [], recommendations: [], tests: [], activities: [], dailyMetrics: [], goals: [], routes: [], activitySettings: defaultActivitySettings(), plan: 'free',
+  profile: null, program: null, sessions: [], measurements: [], photos: [], recommendations: [], tests: [], activities: [], dailyMetrics: [], goals: [], routes: [], activitySettings: defaultActivitySettings(), nutrition: emptyNutrition(), plan: 'free',
   seedSessionIds: [], pendingAdapt: null, aiUsage: { week: '', count: 0 },
 });
 
@@ -59,6 +62,10 @@ export interface Repository {
   saveRoute(r: PlannedRoute): Promise<void>;
   deleteRoute(id: string): Promise<void>;
   saveActivitySettings(s: ActivitySettings): Promise<void>;
+  saveNutrition(d: NutritionDoc): Promise<void>;
+  saveFoodLog(l: FoodLog): Promise<void>;
+  deleteFoodLog(id: string): Promise<void>;
+  saveCheckin(c: Checkin): Promise<void>;
   saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>): Promise<void>;
   exportAll(state: AppState): Promise<Blob>;
   /** Replace all stored data with an imported snapshot (used to move data between devices/addresses). */

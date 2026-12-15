@@ -1,11 +1,12 @@
 // Local development mode: everything is stored in this browser (localStorage). No network calls.
 import type { AppState, Photo, Repository } from './types';
 import { emptyState } from './types';
+import { emptyNutrition } from '../nutrition/state';
 
 const KEY = 'formai:v1';
 
 function read(): AppState | null {
-  try { const raw = localStorage.getItem(KEY); return raw ? { ...emptyState(), ...JSON.parse(raw) } : null; } catch { return null; }
+  try { const raw = localStorage.getItem(KEY); if (!raw) return null; const s = { ...emptyState(), ...JSON.parse(raw) }; s.nutrition = { ...emptyNutrition(), ...(s.nutrition ?? {}) }; return s; } catch { return null; }
 }
 function write(s: AppState) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { console.warn('[formai] local save failed', e); }
@@ -62,6 +63,10 @@ export class LocalRepository implements Repository {
   async saveRoute(r: AppState['routes'][number]) { this.upsert('routes', r); }
   async deleteRoute(id: string) { this.state.routes = this.state.routes.filter(x => x.id !== id); this.commit(); }
   async saveActivitySettings(s: AppState['activitySettings']) { this.state.activitySettings = s; this.commit(); }
+  async saveNutrition(d: Parameters<import('./types').Repository['saveNutrition']>[0]) { this.state.nutrition = { ...this.state.nutrition, ...d }; this.commit(); }
+  async saveFoodLog(l: AppState['nutrition']['logs'][number]) { const n = this.state.nutrition; n.logs = [...n.logs.filter(x => x.id !== l.id), l]; this.commit(); }
+  async deleteFoodLog(id: string) { const n = this.state.nutrition; n.logs = n.logs.filter(x => x.id !== id); this.commit(); }
+  async saveCheckin(c: AppState['nutrition']['checkins'][number]) { const n = this.state.nutrition; n.checkins = [...n.checkins.filter(x => x.id !== c.id), c]; this.commit(); }
   async saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>) { Object.assign(this.state, meta); this.commit(); }
   async exportAll(state: AppState) {
     const { photos, ...rest } = state;

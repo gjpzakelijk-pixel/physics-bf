@@ -3,7 +3,9 @@ import { NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase/server';
 
 const TABLES = ['users', 'user_profiles', 'fitness_goals', 'exercise_preferences', 'physical_restrictions', 'workout_programs', 'workout_days',
-  'workout_exercises', 'workout_sessions', 'completed_sets', 'personal_records', 'progress_measurements', 'ai_recommendations', 'user_feedback', 'performance_results', 'activities', 'daily_metrics', 'user_goals', 'planned_routes'] as const;
+  'workout_exercises', 'workout_sessions', 'completed_sets', 'personal_records', 'progress_measurements', 'ai_recommendations', 'user_feedback', 'performance_results', 'activities', 'daily_metrics', 'user_goals', 'planned_routes', 'nutrition_profiles', 'food_logs', 'nutrition_checkins'] as const;
+/** tables from later migrations: skipped (not failed) when the migration hasn't run yet */
+const OPTIONAL = new Set<string>(['nutrition_profiles', 'food_logs', 'nutrition_checkins']);
 
 export async function GET() {
   const sb = await supabaseServer();
@@ -12,6 +14,7 @@ export async function GET() {
   const out: Record<string, unknown> = { exportedAt: new Date().toISOString(), userId: user.id, email: user.email };
   for (const t of TABLES) {
     const { data, error } = await sb.from(t).select('*');
+    if (error && OPTIONAL.has(t)) continue;
     if (error) return NextResponse.json({ error: `export failed (${t})` }, { status: 500 });
     out[t] = data;
   }

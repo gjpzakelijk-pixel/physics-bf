@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkoutDay } from '@/lib/engine/types';
 import { useApp } from '@/lib/store/app-store';
 import { AnimatePresence, motion } from '@/ui/motion';
-import { Activity, Bot, Dumbbell, Home, TrendingUp, User, Zap } from '@/ui/icons';
+import { Activity, Bot, Dumbbell, Home, TrendingUp, User, Utensils, Zap } from '@/ui/icons';
 import { Button, Toast, cx } from '@/ui/primitives';
 import { SharkLogo } from '@/ui/SharkLogo';
 import { Coach } from './coach/Coach';
@@ -17,8 +17,9 @@ import { ImportDataSheet } from './profile/DataTransfer';
 import { PerformanceHub } from './performance/PerformanceHub';
 import { MobilityRoot } from './mobility/MobilityHub';
 import { ActivitiesHub } from './activity/ActivitiesHub';
+import { NutritionHub } from './nutrition/NutritionHub';
 
-type Tab = 'home' | 'training' | 'coach' | 'perf' | 'acts' | 'progress' | 'profile';
+type Tab = 'home' | 'training' | 'coach' | 'food' | 'perf' | 'acts' | 'progress' | 'profile';
 
 export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSignIn?: () => void }) {
   const { ready, state, t, today, activeSession, startSession, syncError, retrySync, loadError } = useApp();
@@ -59,7 +60,7 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
 
   const NAV: { id: Tab; icon: any; label: string }[] = [
     { id: 'home', icon: Home, label: t('nav.home') }, { id: 'training', icon: Dumbbell, label: t('nav.training') },
-    { id: 'coach', icon: Bot, label: t('nav.coach_short') }, { id: 'perf', icon: Zap, label: t('nav.perf') }, { id: 'acts', icon: Activity, label: t('nav.acts') },
+    { id: 'coach', icon: Bot, label: t('nav.coach_short') }, { id: 'food', icon: Utensils, label: t('nav.food') }, { id: 'perf', icon: Zap, label: t('nav.perf') }, { id: 'acts', icon: Activity, label: t('nav.acts') },
     { id: 'progress', icon: TrendingUp, label: t('nav.progress') }, { id: 'profile', icon: User, label: t('nav.profile') },
   ];
 
@@ -74,6 +75,7 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
             </>}
             {tab === 'training' && <Training onStartDay={d => start(d)} openPerf={() => setTab('perf')} />}
             {tab === 'coach' && <Coach />}
+            {tab === 'food' && <NutritionHub toast={toast} />}
             {tab === 'perf' && <PerformanceHub open inline onClose={() => setTab('home')} onStartDay={d => start(d)} goCoach={() => setTab('coach')} goTraining={() => setTab('training')} toast={toast} />}
             {tab === 'acts' && <ActivitiesHub open inline onClose={() => setTab('home')} toast={toast} goCoach={() => setTab('coach')} />}
             {tab === 'progress' && <Progress toast={toast} openActs={() => setTab('acts')} />}
@@ -90,8 +92,8 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
               return (
                 <button key={n.id} onClick={() => setTab(n.id)} aria-current={on ? 'page' : undefined} className="relative flex-1 min-w-0 h-12 flex flex-col items-center justify-center gap-0.5">
                   {on && <motion.span layoutId="nav-pill" className="absolute inset-x-0.5 inset-y-0 rounded-full bg-white/[0.07]" transition={{ type: 'spring', damping: 30, stiffness: 400 }} />}
-                  <I size={19} className={cx('relative transition', on ? 'text-lime' : 'text-white/55')} strokeWidth={on ? 2.4 : 2} />
-                  <span className={cx('relative text-[9px] font-semibold tracking-tight whitespace-nowrap', on ? 'text-white' : 'text-white/45')}>{n.label}</span>
+                  <I size={18} className={cx('relative transition', on ? 'text-lime' : 'text-white/55')} strokeWidth={on ? 2.4 : 2} />
+                  <span className={cx('relative text-[8.5px] font-semibold tracking-[-0.02em] whitespace-nowrap', on ? 'text-white' : 'text-white/45')}>{n.label}</span>
                 </button>
               );
             })}

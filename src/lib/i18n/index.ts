@@ -6,12 +6,13 @@ import { nl } from './nl';
 import { perfEn, perfNl } from './perf';
 import { actEn, actNl } from './activity';
 import { mobEn, mobNl } from './mobility';
+import { nutEn, nutNl } from './nutrition';
 import { SPORT_BY_ID } from '../engine/performance/catalog';
 
 export type Locale = 'en' | 'nl';
 export const LOCALES: Record<Locale, { label: string; dict: Partial<Record<DictKey, string>> }> = {
-  en: { label: 'English', dict: { ...en, ...perfEn, ...actEn, ...mobEn } as typeof en },
-  nl: { label: 'Nederlands', dict: { ...nl, ...perfNl, ...actNl, ...mobNl } },
+  en: { label: 'English', dict: { ...en, ...perfEn, ...actEn, ...mobEn, ...nutEn } as typeof en },
+  nl: { label: 'Nederlands', dict: { ...nl, ...perfNl, ...actNl, ...mobNl, ...nutNl } },
 };
 
 export type T = (key: string, params?: Record<string, string | number>) => string;

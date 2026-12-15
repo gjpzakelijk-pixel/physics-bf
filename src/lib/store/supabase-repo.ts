@@ -6,6 +6,8 @@ import type { Goal, Muscle, Program, Profile, Restriction, Session, Weekday } fr
 import type { AppState, Photo, Recommendation, Repository } from './types';
 import { emptyState } from './types';
 import { defaultActivitySettings } from '../activity/types';
+import { emptyExtras, emptyNutrition, type Checkin, type FoodLog, type NutritionDoc } from '../nutrition/state';
+import { emptyMemory } from '../nutrition';
 
 type Row = Record<string, any>;
 const metaKey = (uid: string) => `formai:meta:${uid}`;
@@ -27,7 +29,7 @@ export class SupabaseRepository implements Repository {
     if (!prof) return null;
     const soft = (q: PromiseLike<{ data: any; error: any }>) => Promise.resolve(q).then(r => (r.error ? [] : r.data ?? []));
     const since = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
-    const [user, goals, prefs, restr, progs, sessions, meas, recs, tests, acts, dms, ugoals, routes] = await Promise.all([
+    const [user, goals, prefs, restr, progs, sessions, meas, recs, tests, acts, dms, ugoals, routes, nprof, nlogs, nchecks] = await Promise.all([
       this.must(sb.from('users').select('plan, locale').eq('id', this.uid).maybeSingle()),
       this.must(sb.from('fitness_goals').select('goal, is_primary')),
       this.must(sb.from('exercise_preferences').select('exercise_id, preference')),
@@ -43,7 +45,12 @@ export class SupabaseRepository implements Repository {
       soft(sb.from('daily_metrics').select('*').gte('date', since)),
       soft(sb.from('user_goals').select('*')),
       soft(sb.from('planned_routes').select('*')),
+      // Nutrition (tolerant before migration 0008)
+      soft(sb.from('nutrition_profiles').select('*').eq('user_id', this.uid)),
+      soft(sb.from('food_logs').select('id, date, data').gte('date', since).order('date')),
+      soft(sb.from('nutrition_checkins').select('id, week, data').order('week')),
     ]);
+    const nc = this.nCache(), np = (nprof as Row[])[0] ?? (nc.prefs || nc.plan ? nc : undefined);
     const p = prof as Row;
     const profile: Profile = {
       name: p.name, age: p.age, heightCm: +p.height_cm, weightKg: +p.weight_kg, targetWeightKg: +p.target_weight_kg,
@@ -105,6 +112,9 @@ export class SupabaseRepository implements Repository {
       dailyMetrics: (dms as Row[]).map(m => ({ id: m.id, date: m.date, type: m.type, value: +m.value, unit: m.unit, source: m.source, quality: m.quality })),
       goals: (ugoals as Row[]).map(g => ({ id: g.id, type: g.type, target: +g.target, distanceM: g.distance_m ?? undefined, exerciseId: g.exercise_id ?? undefined, deadline: g.deadline ?? undefined, createdAt: g.created_at, done: g.done || undefined })),
       routes: (routes as Row[]).map(r => ({ id: r.id, name: r.name, points: r.points, distanceM: +r.distance_m, loop: r.loop, favorite: r.favorite, createdAt: r.created_at })),
+      nutrition: { ...emptyNutrition(), ...(np ? { prefs: np.prefs ?? null, memory: { ...emptyMemory(), ...(np.memory ?? {}) }, plan: np.plan ?? null, water: np.water ?? {}, extras: { ...emptyExtras(), ...(np.extras ?? {}) } } : {}),
+        logs: (nlogs as Row[]).length ? (nlogs as Row[]).map(r => ({ ...r.data, id: r.id, date: r.date })) : nc.logs ?? [],
+        checkins: (nchecks as Row[]).length ? (nchecks as Row[]).map(r => ({ ...r.data, id: r.id, week: r.week })) : nc.checkins ?? [] },
       ...(p.activity_settings ? { activitySettings: { ...defaultActivitySettings(), ...p.activity_settings } } : {}),
       tests: (tests as Row[]).map(r => ({ id: r.id, testId: r.test_id, value: +r.value, at: r.measured_at, source: r.source, note: r.note ?? undefined })),
       recommendations: (recs as Row[]).map(r => ({ id: r.id, at: r.created_at, source: r.source, prompt: r.prompt, actions: r.actions, reasons: r.reasons, status: r.status })),
@@ -247,6 +257,29 @@ export class SupabaseRepository implements Repository {
     await this.must(this.sb.from('user_profiles').update({ activity_settings: s }).eq('user_id', this.uid));
   }
 
+  // Nutrition: before migration 0008 the tables don't exist yet. Then data stays in this browser (per user) instead of
+  // failing, and moves to the database automatically once the migration has run.
+  private nKey = () => `formai:nutrition:${this.uid}`;
+  private nCache(): Partial<AppState['nutrition']> { try { return JSON.parse(localStorage.getItem(this.nKey()) ?? '{}'); } catch { return {}; } }
+  private nWrite(patch: Partial<AppState['nutrition']>) { try { localStorage.setItem(this.nKey(), JSON.stringify({ ...this.nCache(), ...patch })); } catch { /* storage full: remote copy still exists */ } }
+  private async nMust(p: PromiseLike<{ error: any }>) {
+    const { error } = await p;
+    if (error && !/does not exist|schema cache|PGRST205|42P01/i.test(`${error.code} ${error.message}`)) throw new Error(error.message);
+  }
+  async saveNutrition(d: NutritionDoc) {
+    this.nWrite({ prefs: d.prefs, memory: d.memory, plan: d.plan, water: d.water, extras: d.extras });
+    await this.nMust(this.sb.from('nutrition_profiles').upsert({ user_id: this.uid, prefs: d.prefs, memory: d.memory, plan: d.plan, water: d.water, extras: d.extras, updated_at: new Date().toISOString() }));
+  }
+  async saveFoodLog(l: FoodLog) {
+    const c = this.nCache(); this.nWrite({ logs: [...(c.logs ?? []).filter(x => x.id !== l.id), l].slice(-3000) });
+    const { id, date, ...data } = l; await this.nMust(this.sb.from('food_logs').upsert({ id, user_id: this.uid, date, data }));
+  }
+  async deleteFoodLog(id: string) { const c = this.nCache(); this.nWrite({ logs: (c.logs ?? []).filter(x => x.id !== id) }); await this.nMust(this.sb.from('food_logs').delete().eq('id', id)); }
+  async saveCheckin(ck: Checkin) {
+    const c = this.nCache(); this.nWrite({ checkins: [...(c.checkins ?? []).filter(x => x.id !== ck.id), ck] });
+    const { id, week, ...data } = ck; await this.nMust(this.sb.from('nutrition_checkins').upsert({ id, user_id: this.uid, week, data }));
+  }
+
   async saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>) {
     const { plan: _plan, ...rest } = meta; // plan is server-controlled (Stripe webhook) — never written from the client
     localStorage.setItem(metaKey(this.uid), JSON.stringify(rest));
@@ -263,6 +296,7 @@ export class SupabaseRepository implements Repository {
     for (const g of s.goals ?? []) await this.saveGoal(g);
     for (const r of s.routes ?? []) await this.saveRoute(r);
     if (s.activitySettings) await this.saveActivitySettings(s.activitySettings);
+    if (s.nutrition) { const n = s.nutrition; await this.saveNutrition(n); for (const l of n.logs ?? []) await this.saveFoodLog(l); for (const c of n.checkins ?? []) await this.saveCheckin(c); }
     for (const r of s.tests ?? []) await this.saveTest({ ...r, id: /^[0-9a-f-]{36}$/.test(r.id) ? r.id : crypto.randomUUID() });
     for (const ph of s.photos) if (ph.url.startsWith('data:')) await this.savePhoto(ph.url);
     await this.saveMeta(s);
