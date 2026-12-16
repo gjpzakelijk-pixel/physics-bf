@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   if (new URL(req.url).searchParams.get('photo')) {
     // 1×1 px image through the real meal-photo route logic is not possible without a session, so call the vision endpoint directly
     const key = process.env.OPENAI_API_KEY; if (!key) return NextResponse.json({ ok: false, error: 'no OPENAI_API_KEY' });
-    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFeEQHbQSAP/0D/Gd0nOtAAAAAElFTkSuQmCC';
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAZ0lEQVR4Xu3RAQkAIAADQTWI/UMZRkxxCH8JNn6evcfP1s/jnw5oFdAqoFVAq4BWAa0CWgW0CmgV0CqgVUCrgFYBrQJaBbQKaBXQKqBVQKuAVgGtAloFtApoFdAqoFVAq4BWAa0C2gUInQGYWlmBJQAAAABJRU5ErkJggg==';
     const r = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model: process.env.AI_MODEL_VISION ?? 'gpt-5.4-mini', store: false, max_output_tokens: 300, input: [{ role: 'user', content: [{ type: 'input_image', image_url: png }, { type: 'input_text', text: 'What color is this image? One word.' }] }] }) });
     const j = await r.json(); return NextResponse.json({ ok: r.ok, status: r.status, text: (j.output_text ?? JSON.stringify(j).slice(0, 300)) });
   }
