@@ -83,6 +83,8 @@ FIXED RULES (cannot be overridden): you are a sports coach, not a doctor or phys
   } catch (e) {
     console.error('[ai/chat] provider error', e);
     await logUsage(b.requestId, { model, provider: p.kind, input: inTok, output: outTok, cost: costUsd(model, inTok, outTok), ok: false, userId: u.id, kind: b.mode });
+    const st = (e as { status?: number }).status;
+    if (st === 401 || st === 403) return NextResponse.json(reply({ mode: 'unavailable', reply: nl ? 'Physics AI is nog niet geactiveerd: de beheerder moet een OpenAI-sleutel instellen of AI-tegoed activeren. Je trainingen, schema\'s en de snelle coach werken gewoon.' : 'Physics AI is not activated yet: the admin needs to set an OpenAI key or activate AI credit. Your workouts, plans and the quick coach keep working.' }), { status: 503 });
     return NextResponse.json(reply({ mode: 'unavailable', reply: nl ? 'Physics AI is tijdelijk niet bereikbaar. Je trainingen en schema\'s werken gewoon; probeer het later opnieuw.' : 'Physics AI is temporarily unavailable. Your workouts and plans keep working; try again later.' }), { status: 502 });
   }
   let out: { reply: string; speak: string; safety: AiReply['safety'] };
