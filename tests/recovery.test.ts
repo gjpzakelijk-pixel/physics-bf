@@ -49,25 +49,25 @@ test('practical example: very heavy leg day yesterday → legs are spared, chest
 test('swap: when a fresher day is planned later this week, the days are swapped instead', () => {
   const { st } = statusFor({ quads: { level: 3 }, hamstrings: { level: 2 }, glutes: { level: 2 } });
   const today = legDay.weekday;
-  const r = adaptDay({ day: legDay, profile: P, program: prog, sessions: [], status: st, band: 'sufficient', currentWeek: 1, todayWeekday: (today === 0 ? 0 : today - 1) as 0 });
+  const r = adaptDay({ day: legDay, profile: P, program: prog, sessions: [], status: st, band: 'good', currentWeek: 1, todayWeekday: (today === 0 ? 0 : today - 1) as 0 });
   if (r.kind === 'swap') { const other = prog.days.find(d => d.id === r.swapWith!.dayId)!; assert.ok(conflictOf(other.exercises, st) <= 0.15); assert.equal(r.adapted.weekday, legDay.weekday); }
   else assert.equal(r.kind, 'refocus');
 });
 
 test('complaints: sharp knee pain blocks every exercise that stresses the knee and advises a professional', () => {
   const { st } = statusFor({ knees: { level: 0, complaints: ['sharp'] } }, []);
-  const r = adaptDay({ day: legDay, profile: P, program: { ...prog, days: [legDay] }, sessions: [], status: st, band: 'sufficient', currentWeek: 1, todayWeekday: legDay.weekday });
+  const r = adaptDay({ day: legDay, profile: P, program: { ...prog, days: [legDay] }, sessions: [], status: st, band: 'good', currentWeek: 1, todayWeekday: legDay.weekday });
   assert.ok(r.warnings.some(w => w.key === 'rc.warn.doctor'));
   for (const e of r.adapted.exercises) assert.ok((exerciseRegions(e.exerciseId).knees ?? 0) < 0.25, `${e.exerciseId} stresses the knee`);
   const sc = recoveryScore(check({ knees: { level: 0, complaints: ['sharp'] } }, { sleepQuality: 5, energy: 5, readiness: 5, physical: 1 }), [], NOW);
-  assert.equal(sc.score, 39); assert.equal(sc.cappedBy, 'serious');
+  assert.equal(sc.score, 49); assert.equal(sc.cappedBy, 'serious');
 });
 
 test('bands: rest → rest day, insufficient → active recovery with easy cardio and light core', () => {
   const st: RegionStatus = regionStatus([], [], [], NOW, TODAY);
   const day = prog.days[0];
   assert.equal(adaptDay({ day, profile: P, program: prog, sessions: [], status: st, band: 'rest', currentWeek: 1, todayWeekday: day.weekday }).kind, 'rest');
-  const a = adaptDay({ day, profile: P, program: prog, sessions: [], status: st, band: 'insufficient', currentWeek: 1, todayWeekday: day.weekday });
+  const a = adaptDay({ day, profile: P, program: prog, sessions: [], status: st, band: 'light', currentWeek: 1, todayWeekday: day.weekday });
   assert.equal(a.kind, 'active_recovery');
   assert.ok(a.adapted.exercises.every(e => e.rpe <= 5));
   assert.ok(a.adapted.exercises.some(e => getExercise(e.exerciseId)!.pattern === 'conditioning'));
@@ -91,7 +91,7 @@ test('fresh body: plan stays as it is', () => {
 
 test('recovery score bands and model prediction', () => {
   const great = recoveryScore(check({}, { sleepQuality: 5, sleepHours: 8, energy: 5, physical: 1, mental: 1, readiness: 5 }), [], NOW);
-  assert.ok(great.score >= 90 && great.band === 'good');
+  assert.ok(great.score >= 90 && great.band === 'excellent');
   const poor = recoveryScore(check({ quads: { level: 4 }, hamstrings: { level: 4 }, glutes: { level: 3 } }, { sleepQuality: 1, sleepHours: 4, energy: 1, physical: 5, mental: 5, readiness: 1 }), [], NOW);
   assert.ok(poor.score < 20 && poor.band === 'rest', `poor ${poor.score}`);
   const ev = loadEvents([session(legDay, '2026-12-15T17:00:00Z', 5)], [], []);

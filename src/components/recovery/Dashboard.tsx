@@ -12,6 +12,7 @@ import { CoreCard } from './CoreModule';
 import { ProposalCard } from './Proposal';
 import { ScoreRing } from './Sheets';
 import { localDay, recBus, useRcText, useRecovery } from './useRecovery';
+import { AskAiButton } from '../ai/PhysicsAi';
 
 const TT = { contentStyle: { background: '#141414', border: '1px solid #2a2a2a', borderRadius: 12, fontSize: 12 }, labelStyle: { color: '#aaa' } };
 
@@ -23,6 +24,8 @@ export function RecoveryHomeCard() {
       <Eyebrow className="text-lime">{t('rc.checkin')}</Eyebrow>
       <p className="font-display uppercase text-2xl font-bold mt-1.5 leading-none">{t('rc.home.cta')}</p>
       <p className="text-[13px] text-white/65 mt-2">{t('rc.checkin_sub')}</p>
+      {r.estimate && <p className="text-[12px] text-white/55 mt-2">~{r.estimate.score} · {t(`rc.band.${r.estimate.band}`)} — {t('rc.w.est_short')}</p>}
+      {r.status.headImpact && <p className="text-[12px] text-[#ffb0b0] mt-2 flex gap-1.5"><AlertTriangle size={13} className="shrink-0 mt-0.5" />{t('rc.warn.head')}</p>}
       <div className="flex gap-2 mt-4"><Button size="sm" className="flex-1" onClick={e => { e.stopPropagation(); recBus.open({ kind: 'checkin' }); }}>{t('rc.do_checkin')}</Button>
         <Button size="sm" variant="soft" className="flex-1" onClick={e => { e.stopPropagation(); recBus.open({ kind: 'dashboard' }); }}>{t('rc.home.open')}</Button></div>
     </Card>
@@ -37,6 +40,33 @@ export function RecoveryHomeCard() {
       </div>
       {s.cappedBy && <p className="text-[12px] text-[#ffb0b0] mt-3 flex gap-1.5"><AlertTriangle size={13} className="shrink-0 mt-0.5" />{t('rc.warn.doctor')}</p>}
     </Card>
+  );
+}
+
+/** Last 7 days: fitness vs external sport hours, training:recovery days and load per muscle group. */
+function WeekLoadCard() {
+  const r = useRecovery(); const { t, locale } = r;
+  const since = r.now.getTime() - 7 * 864e5;
+  const gymMin = r.state.sessions.filter(s => s.status === 'finished' && s.finishedAt && Date.parse(s.startedAt) >= since).reduce((a, s) => a + Math.max(0, (Date.parse(s.finishedAt!) - Date.parse(s.startedAt) - s.pausedMs) / 60000), 0);
+  const extMin = r.state.activities.filter(a => Date.parse(a.startedAt) >= since).reduce((a, x) => a + x.durationSec / 60, 0);
+  const ev7 = r.events.filter(e => Date.parse(e.at) >= since && Date.parse(e.at) <= r.now.getTime());
+  const loadDays = new Set(ev7.map(e => localDay(new Date(e.at)))).size;
+  const per: Partial<Record<Region, number>> = {}; ev7.forEach(e => Object.entries(e.regions).forEach(([k, v]) => { per[k as Region] = (per[k as Region] ?? 0) + (v ?? 0) * e.srpe; }));
+  const max = Math.max(0, ...Object.values(per).map(v => v ?? 0));
+  const scaled = Object.fromEntries(REGIONS.map(x => [x, max ? Math.min(4, ((per[x] ?? 0) / max) * 4) : 0])) as Record<Region, number>;
+  const top = REGIONS.filter(x => (per[x] ?? 0) > 0).sort((a, b) => (per[b] ?? 0) - (per[a] ?? 0)).slice(0, 6);
+  const h = (m: number) => (m / 60).toFixed(1).replace('.', locale === 'nl' ? ',' : '.');
+  return (
+    <div><Eyebrow className="mb-2">{t('rc.w.title')}</Eyebrow><Card className="p-4 space-y-4">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        {[[t('rc.w.total'), `${h(gymMin + extMin)} ${t('sp.hours')}`], [t('rc.w.gym'), `${h(gymMin)} ${t('sp.hours')}`], [t('rc.w.sport'), `${h(extMin)} ${t('sp.hours')}`]].map(([k, v]) => <div key={k} className="rounded-xl bg-white/[0.04] p-2"><p className="text-[10.5px] text-mute">{k}</p><p className="font-semibold text-[15px]">{v}</p></div>)}
+      </div>
+      <div><p className="text-[12px] text-white/60 mb-1">{t('rc.w.ratio')}</p><div className="flex h-2.5 rounded-full overflow-hidden bg-white/5"><div className="bg-[#ff9f0a]" style={{ width: `${(loadDays / 7) * 100}%` }} /><div className="bg-[#34c759] flex-1" /></div>
+        <p className="text-[11.5px] text-white/60 mt-1">{t('rc.w.ratio_v', { a: loadDays, b: 7 - loadDays })}{loadDays >= 6 ? ` · ${t('rc.w.ratio_high')}` : ''}</p></div>
+      {top.length ? <div><p className="text-[12px] text-white/60 mb-1">{t('rc.w.muscle')}</p><BodyStatusMap level={scaled} />
+        <div className="grid grid-cols-2 gap-1 mt-2">{top.map(x => <div key={x} className="flex items-center gap-2 text-[12px]"><span className="size-2.5 rounded-full" style={{ background: levelColor(scaled[x]) }} /><span className="flex-1 truncate">{t(`rc.r.${x}`)}</span><span className="text-mute">{Math.round(((per[x] ?? 0) / max) * 100)}%</span></div>)}</div>
+        <p className="text-[10.5px] text-mute mt-1.5">{t('rc.w.muscle_note')}</p></div> : <p className="text-[12.5px] text-mute">{t('rc.d.no_data')}</p>}
+    </Card></div>
   );
 }
 
@@ -68,9 +98,14 @@ export function RecoveryDashboard({ open, onClose, onStart }: { open: boolean; o
           <div><Eyebrow>{t('rc.score')}</Eyebrow><p className="font-display uppercase text-2xl font-bold leading-none mt-1">{t(`rc.band.${r.score.band}`)}</p><p className="text-[13px] text-white/65 mt-1">{t('rc.d.recommend')}: {t(`rc.int.${r.score.band}`)}</p></div></div>
           {r.score.cappedBy && <p className="text-[12.5px] text-[#ffb0b0] mt-3">{tx({ key: 'rc.d.cap', params: { raw: r.score.raw } })}</p>}
           <div className="mt-4 space-y-2">{r.score.parts.map(p => <div key={p.key}><div className="flex justify-between text-[11.5px] text-white/60"><span>{t(`rc.part.${p.key}`)}</span><span>{Math.round(p.value * 100)}</span></div><Bar value={p.value} /></div>)}</div>
-          <p className="text-[11px] text-mute mt-3">{t('rc.score_note')}</p>
+          <p className="text-[11px] text-mute mt-3">{t('rc.score_note')} {t('rc.d.not_medical')}</p>
           <Button size="sm" variant="soft" className="mt-3" onClick={() => recBus.open({ kind: 'checkin' })}>{t('rc.checkin_done')} ✎</Button></Card>
-          : <Card className="p-5"><p className="text-[14px]">{t('rc.checkin_sub')}</p><Button className="mt-3" onClick={() => recBus.open({ kind: 'checkin' })}>{t('rc.do_checkin')}</Button></Card>}
+          : <Card className="p-5">{r.estimate && <div className="flex items-center gap-4 mb-3 opacity-80"><ScoreRing score={r.estimate.score} size={70} />
+              <div><Eyebrow>{t('rc.score')} · ~</Eyebrow><p className="font-display uppercase text-lg font-bold leading-none mt-1">{t(`rc.band.${r.estimate.band}`)}</p><p className="text-[11.5px] text-[#ffd60a] mt-1.5">{t('rc.d.estimated')}</p></div></div>}
+            <p className="text-[14px]">{t('rc.checkin_sub')}</p><Button className="mt-3" onClick={() => recBus.open({ kind: 'checkin' })}>{t('rc.do_checkin')}</Button></Card>}
+        {r.status.headImpact && <Card className="p-4 border-[#6b2222] bg-[#2a1515]"><p className="text-[13px] text-[#ffb0b0] flex gap-2"><AlertTriangle size={15} className="shrink-0 mt-0.5" />{t('rc.warn.head')}</p></Card>}
+        <AskAiButton page={t('rc.dash')} detail={r.score ? `score ${r.score.score}` : undefined} />
+        <WeekLoadCard />
 
         <div><Eyebrow className="mb-2">{t('rc.d.recommend')}</Eyebrow>{r.plannedToday && !r.doneToday ? <ProposalCard onStart={onStart} /> : null}
           {r.plannedToday && !r.doneToday && !(r.proposal && r.proposal.kind !== 'as_planned') && !r.override && r.proposal && <Card className="p-4"><p className="text-[13.5px]">{tx(r.proposal.reasons[0] ?? { key: 'rc.why.model_ok' })}</p></Card>}

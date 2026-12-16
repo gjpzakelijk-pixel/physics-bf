@@ -7,7 +7,7 @@ import { emptyRecovery } from '../engine/recovery/state';
 const KEY = 'formai:v1';
 
 function read(): AppState | null {
-  try { const raw = localStorage.getItem(KEY); if (!raw) return null; const s = { ...emptyState(), ...JSON.parse(raw) }; s.nutrition = { ...emptyNutrition(), ...(s.nutrition ?? {}) }; s.recovery = { ...emptyRecovery(), ...(s.recovery ?? {}) }; return s; } catch { return null; }
+  try { const raw = localStorage.getItem(KEY); if (!raw) return null; const s = { ...emptyState(), ...JSON.parse(raw) }; s.nutrition = { ...emptyNutrition(), ...(s.nutrition ?? {}) }; s.recovery = { ...emptyRecovery(), ...(s.recovery ?? {}) }; s.recovery.sports = { ...emptyRecovery().sports, ...(s.recovery.sports ?? {}) }; return s; } catch { return null; }
 }
 function write(s: AppState) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { console.warn('[formai] local save failed', e); }

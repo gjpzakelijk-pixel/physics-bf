@@ -7,6 +7,7 @@ import { useApp } from '@/lib/store/app-store';
 import { AlertTriangle } from '@/ui/icons';
 import { Button, Eyebrow, Segmented, Sheet, Stepper, cx, inputCls } from '@/ui/primitives';
 import { BodyReportMap, BodySelectMap } from './BodyMap';
+import { EvalForm, emptyEval, toDifficulty, toFatigue, type EvalValue } from './EvalForm';
 import { localDay, rid, useRcText, useRecovery } from './useRecovery';
 
 type Five = 1 | 2 | 3 | 4 | 5;
@@ -64,6 +65,8 @@ export function CheckinSheet({ open, onClose, onDone, onSkip }: { open: boolean;
           <div><Eyebrow className="mb-2">{t('rc.q.mental')}</Eyebrow><Scale5 value={c.mental} onChange={v => set('mental', v)} lo={t('rc.lo.fresh')} hi={t('rc.hi.tired')} /></div>
           <div><Eyebrow className="mb-2">{t('rc.q.ready')}</Eyebrow><Scale5 value={c.readiness} onChange={v => set('readiness', v)} lo={t('rc.lo.no')} hi={t('rc.hi.yes')} /></div>
           <div><Eyebrow className="mb-1">{t('rc.q.body')}</Eyebrow><p className="text-[12px] text-mute mb-3">{t('rc.q.body_sub')}</p><BodyReportMap value={c.body} onChange={v => set('body', v)} /></div>
+          <label className={cx('flex gap-3 items-start p-3 rounded-2xl border text-[13px]', c.headImpact ? 'border-[#ff453a] bg-[#ff453a]/10' : 'border-line bg-graphite')}>
+            <input type="checkbox" className="mt-0.5 size-4 accent-[#ff453a]" checked={!!c.headImpact} onChange={e => set('headImpact', e.target.checked)} /><span>{t('ev2.head')}</span></label>
           <div><Eyebrow className="mb-2">{t('rc.q.note')}</Eyebrow><textarea maxLength={500} className={cx(inputCls, 'h-20 py-3 resize-none')} value={c.note ?? ''} onChange={e => set('note', e.target.value)} /></div>
           <Button size="lg" className="w-full" disabled={busy} onClick={submit}>{t('common.save')}</Button>
           {onSkip && <Button variant="ghost" className="w-full" onClick={onSkip}>{t('rc.skip')}</Button>}
@@ -81,43 +84,39 @@ export function loadedRegions(s: Session): Region[] {
   return (Object.keys(tot) as Region[]).filter(r => !JOINTS.includes(r) && tot[r]! >= max * 0.45).sort((a, b) => tot[b]! - tot[a]!);
 }
 
-/** Replaces the old feedback form: effort (5 options), loaded muscles, fatigue, soreness, complaints, energy left. */
+/** After a gym workout: the extended evaluation plus loaded muscles and "completed everything". */
 export function EvaluationSheet({ open, onClose, session, onSubmit, defaultCompleted }: { open: boolean; onClose: () => void; session: Session; onSubmit: (f: Feedback, e: TrainingEvaluation) => void; defaultCompleted: boolean }) {
   const { t, state } = useApp();
   const athlete = !!state.profile?.athlete?.enabled;
   const pre = useMemo(() => loadedRegions(session), [session]);
-  const [effort, setEffort] = useState<Five>(3), [loaded, setLoaded] = useState<Region[]>(pre), [fatigue, setFatigue] = useState<Five>(3), [energy, setEnergy] = useState<Five>(3);
-  const [sore, setSore] = useState(false), [complaint, setComplaint] = useState(false), [body, setBody] = useState<BodyReport>({}), [note, setNote] = useState('');
+  const [v, setV] = useState<EvalValue>(emptyEval()), [loaded, setLoaded] = useState<Region[]>(pre);
   const [completed, setCompleted] = useState(defaultCompleted), [comp, setComp] = useState(false);
+  const combat = (state.profile?.sports ?? []).some(x => /box|kick|thai|mma/.test(x.sport));
   const submit = () => {
-    const finalBody: BodyReport = sore || complaint ? body : {};
-    const anyComplaint = Object.values(finalBody).some(x => x?.complaints?.length);
-    const maxSore = Math.max(0, ...Object.values(finalBody).map(x => x?.level ?? 0));
-    const dur = Math.max(5, Math.round((Date.now() - new Date(session.startedAt).getTime() - session.pausedMs) / 60000));
-    const ev: TrainingEvaluation = { id: rid(), sessionId: session.id, dayId: session.dayId, at: new Date().toISOString(), effort, loaded, fatigue, energyLeft: energy, body: finalBody, note: note || undefined, durationMin: dur };
-    // keep the existing feedback model working (used by the coach and the program adaptation)
-    const fb: Feedback = { difficulty: effort, energy, completedAll: completed, discomfort: anyComplaint || (complaint && !!note), discomfortNote: note || undefined, recovery: Math.max(1, 5 - maxSore) as Five, competitionSoon: athlete ? comp : undefined };
+    const ev = buildEvaluation(v, { sessionId: session.id, dayId: session.dayId, durationMin: Math.max(5, Math.round((Date.now() - new Date(session.startedAt).getTime() - session.pausedMs) / 60000)), loaded });
+    const anyComplaint = Object.values(ev.body).some(x => x?.complaints?.length) || v.complaints.some(c => c === 'joint_pain' || c === 'possible_injury' || c === 'existing_injury') || v.headImpact;
+    const maxSore = Math.max(0, ...Object.values(ev.body).map(x => x?.level ?? 0));
+    const fb: Feedback = { difficulty: toDifficulty(v.effort), energy: v.energy, completedAll: completed, discomfort: anyComplaint, discomfortNote: v.note || undefined, recovery: Math.max(1, 5 - maxSore) as Five, competitionSoon: athlete ? comp : undefined };
     onSubmit(fb, ev);
   };
-  const labels = [t('rc.ev.e1'), t('rc.ev.e2'), t('rc.ev.e3'), t('rc.ev.e4'), t('rc.ev.e5')];
   return (
     <Sheet open={open} onClose={onClose} title={t('rc.ev.title')} full>
       <div className="space-y-6 pb-4">
-        <div><Eyebrow className="mb-2">{t('rc.ev.effort')}</Eyebrow>
-          <div className="grid gap-1.5">{([5, 4, 3, 2, 1] as Five[]).map(v => <button key={v} type="button" aria-pressed={effort === v} onClick={() => setEffort(v)}
-            className={cx('h-12 rounded-2xl border text-[14.5px] font-semibold text-left px-4 flex items-center justify-between', effort === v ? 'bg-lime text-ink border-lime' : 'bg-graphite border-line text-white/80')}>{labels[v - 1]}<span className="text-[11px] opacity-60">{'●'.repeat(v)}</span></button>)}</div></div>
+        <EvalForm value={v} onChange={setV} combat={combat} />
         <div><Eyebrow className="mb-1">{t('rc.ev.loaded')}</Eyebrow><p className="text-[12px] text-mute mb-3">{t('rc.ev.loaded_sub')}</p><BodySelectMap value={loaded} onChange={setLoaded} /></div>
-        <div><Eyebrow className="mb-2">{t('rc.ev.fatigue')}</Eyebrow><Scale5 value={fatigue} onChange={setFatigue} lo={t('rc.lo.fresh')} hi={t('rc.hi.tired')} /></div>
-        <div><Eyebrow className="mb-2">{t('rc.ev.sore')}</Eyebrow><Segmented value={sore ? 1 : 0} onChange={v => setSore(v === 1)} options={[{ value: 0, label: t('rc.ev.no') }, { value: 1, label: t('rc.ev.yes') }]} /></div>
-        <div><Eyebrow className="mb-2">{t('rc.ev.complaints')}</Eyebrow><Segmented value={complaint ? 1 : 0} onChange={v => setComplaint(v === 1)} options={[{ value: 0, label: t('rc.ev.no') }, { value: 1, label: t('rc.ev.yes') }]} /></div>
-        {(sore || complaint) && <div className="space-y-3"><BodyReportMap value={body} onChange={setBody} complaints={complaint} />
-          {complaint && <><textarea maxLength={500} placeholder={t('fb.discomfort_note')} className={cx(inputCls, 'h-20 py-3 resize-none')} value={note} onChange={e => setNote(e.target.value)} /><p className="text-[12px] text-[#ffb0b0]">{t('wo.pain_msg')}</p></>}</div>}
-        <div><Eyebrow className="mb-2">{t('rc.ev.energy')}</Eyebrow><Scale5 value={energy} onChange={setEnergy} lo={t('rc.lo.low')} hi={t('rc.hi.high')} /></div>
-        <div><Eyebrow className="mb-2">{t('fb.completed')}</Eyebrow><Segmented value={completed ? 1 : 0} onChange={v => setCompleted(v === 1)} options={[{ value: 1, label: t('common.yes') }, { value: 0, label: t('common.no') }]} /></div>
-        {athlete && <div><Eyebrow className="mb-2">{t('fb.competition')}</Eyebrow><Segmented value={comp ? 1 : 0} onChange={v => setComp(v === 1)} options={[{ value: 0, label: t('common.no') }, { value: 1, label: t('common.yes') }]} /></div>}
+        <div><Eyebrow className="mb-2">{t('fb.completed')}</Eyebrow><Segmented value={completed ? 1 : 0} onChange={x => setCompleted(x === 1)} options={[{ value: 1, label: t('common.yes') }, { value: 0, label: t('common.no') }]} /></div>
+        {athlete && <div><Eyebrow className="mb-2">{t('fb.competition')}</Eyebrow><Segmented value={comp ? 1 : 0} onChange={x => setComp(x === 1)} options={[{ value: 0, label: t('common.no') }, { value: 1, label: t('common.yes') }]} /></div>}
         <Button size="lg" className="w-full" onClick={submit}>{t('rc.ev.save')}</Button>
       </div>
     </Sheet>
   );
+}
+/** EvalValue → stored TrainingEvaluation (complaint checkboxes are also reflected per body part where possible). */
+export function buildEvaluation(v: EvalValue, o: { sessionId: string; dayId: string; durationMin: number; loaded?: Region[]; sport?: TrainingEvaluation['sport'] }): TrainingEvaluation {
+  return {
+    id: rid(), sessionId: o.sessionId, dayId: o.dayId, at: new Date().toISOString(), effort: v.effort, loaded: o.loaded ?? [], fatigue: toFatigue(v.feeling), energyLeft: v.energy,
+    body: v.complaints.some(c => c !== 'none') ? v.body : {}, note: v.note || undefined, durationMin: o.durationMin, feeling: v.feeling, complaints: v.complaints,
+    mental: v.mental, concentration: v.concentration, quality: v.quality, headImpact: v.headImpact || undefined, sport: o.sport,
+  };
 }
 export { bandOf };

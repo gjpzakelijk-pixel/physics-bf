@@ -3,7 +3,7 @@ import type { TimerConfig, TimerPreset } from './interval';
 
 export type ActivitySport =
   | 'run' | 'trail_run' | 'walk' | 'hike' | 'ride' | 'mtb' | 'indoor_ride' | 'outdoor_intervals'
-  | 'swim_pool' | 'swim_open' | 'boxing' | 'kickboxing' | 'mma' | 'muay_thai' | 'hiit' | 'gym' | 'mobility' | 'row' | 'other';
+  | 'swim_pool' | 'swim_open' | 'boxing' | 'kickboxing' | 'mma' | 'muay_thai' | 'hiit' | 'gym' | 'mobility' | 'row' | 'football' | 'tennis' | 'basketball' | 'other';
 
 export type DataSource = 'gps' | 'ble' | 'gpx' | 'tcx' | 'fit' | 'csv' | 'apple_health' | 'manual' | 'app';
 export type Quality = 'measured' | 'imported' | 'manual' | 'estimated';

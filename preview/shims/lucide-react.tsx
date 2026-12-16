@@ -61,3 +61,6 @@ export const Maximize = mk('Maximize', p('M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 
 export const Copy = mk('Copy', '<rect x="9" y="9" width="13" height="13" rx="2"/>' + p('M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'));
 export const Bluetooth = mk('Bluetooth', p('m7 7 10 10-5 5V2l5 5L7 17'));
 export const Utensils = mk('Utensils', p('M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7'));
+export const Bell = mk('Bell', p('M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0'));
+export const MessageCircle = mk('MessageCircle', p('M7.9 20A9 9 0 1 0 4 16.1L2 22Z'));
+export const BarChart3 = mk('BarChart3', p('M3 3v18h18M18 17V9M13 17V5M8 17v-3'));

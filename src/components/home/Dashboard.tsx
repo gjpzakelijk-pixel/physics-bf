@@ -10,6 +10,8 @@ import { useApp } from '@/lib/store/app-store';
 import { mobBus } from '../mobility/mobStore';
 import { RecoveryHomeCard } from '../recovery/Dashboard';
 import { ProposalCard } from '../recovery/Proposal';
+import { PendingSportCard, SportsEntryCard, WeekPlanCard } from '../sports/Sports';
+import { AskAiButton } from '../ai/PhysicsAi';
 import { CoreCard } from '../recovery/CoreModule';
 import { motion } from '@/ui/motion';
 import { Clock, Dumbbell, Flame, Moon, Play, Sparkles, Trophy, Check, ChevronRight, Zap } from '@/ui/icons';
@@ -70,8 +72,12 @@ export function Dashboard({ onStart, goTraining, toast, openPerf, openActs }: { 
         <H1 className="mt-2 text-[46px]">{greet},{'\n'}<span className="text-lime">{profile.name}</span></H1>
       </header>
 
+      <PendingSportCard />
       <RecoveryHomeCard />
       <ProposalCard onStart={onStart} />
+      <WeekPlanCard />
+      <SportsEntryCard />
+      <AskAiButton page="Home" detail={locale === 'nl' ? 'dagoverzicht: training, herstel, sporten' : 'daily overview: training, recovery, sports'} />
       {state.pendingAdapt && <AdaptCard proposal={state.pendingAdapt} onDone={toast} />}
       {openActs && (
         <Card onClick={openActs} className="p-5 flex items-center gap-4">

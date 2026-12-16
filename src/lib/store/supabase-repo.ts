@@ -9,6 +9,7 @@ import { defaultActivitySettings } from '../activity/types';
 import { emptyExtras, emptyNutrition, type Checkin, type FoodLog, type NutritionDoc } from '../nutrition/state';
 import { emptyMemory } from '../nutrition';
 import { emptyRecovery, type RecoveryDoc } from '../engine/recovery/state';
+import { emptySports } from '../engine/sport-plan';
 import { emptyModel, type RecoveryCheckin, type TrainingEvaluation } from '../engine/recovery/model';
 
 type Row = Record<string, any>;
@@ -119,7 +120,7 @@ export class SupabaseRepository implements Repository {
       dailyMetrics: (dms as Row[]).map(m => ({ id: m.id, date: m.date, type: m.type, value: +m.value, unit: m.unit, source: m.source, quality: m.quality })),
       goals: (ugoals as Row[]).map(g => ({ id: g.id, type: g.type, target: +g.target, distanceM: g.distance_m ?? undefined, exerciseId: g.exercise_id ?? undefined, deadline: g.deadline ?? undefined, createdAt: g.created_at, done: g.done || undefined })),
       routes: (routes as Row[]).map(r => ({ id: r.id, name: r.name, points: r.points, distanceM: +r.distance_m, loop: r.loop, favorite: r.favorite, createdAt: r.created_at })),
-      recovery: { ...emptyRecovery(), ...(rp ? { overrides: rp.overrides ?? {}, model: { ...emptyModel(), ...(rp.model ?? {}) }, prefs: { ...emptyRecovery().prefs, ...(rp.prefs ?? {}) } } : {}),
+      recovery: { ...emptyRecovery(), ...(rp ? { overrides: rp.overrides ?? {}, model: { ...emptyModel(), ...(rp.model ?? {}) }, prefs: { ...emptyRecovery().prefs, ...(rp.prefs ?? {}) }, sports: rp.sports ? { ...emptySports(), ...rp.sports, prefs: { ...emptySports().prefs, ...(rp.sports.prefs ?? {}) }, log: rp.sport_log ?? rp.sports.log ?? {} } : emptySports() } : {}),
         checkins: (rchecks as Row[]).length ? (rchecks as Row[]).map(r => ({ ...r.data, id: r.id, date: r.date })) : rc.checkins ?? [],
         evaluations: (revals as Row[]).length ? (revals as Row[]).map(r => ({ ...r.data, id: r.id })) : rc.evaluations ?? [] },
       nutrition: { ...emptyNutrition(), ...(np ? { prefs: np.prefs ?? null, memory: { ...emptyMemory(), ...(np.memory ?? {}) }, plan: np.plan ?? null, water: np.water ?? {}, extras: { ...emptyExtras(), ...(np.extras ?? {}) } } : {}),
@@ -295,8 +296,9 @@ export class SupabaseRepository implements Repository {
   private rCache(): Partial<AppState['recovery']> { try { return JSON.parse(localStorage.getItem(this.rKey()) ?? '{}'); } catch { return {}; } }
   private rWrite(patch: Partial<AppState['recovery']>) { try { localStorage.setItem(this.rKey(), JSON.stringify({ ...this.rCache(), ...patch })); } catch { /* storage full */ } }
   async saveRecovery(d: RecoveryDoc) {
-    this.rWrite({ overrides: d.overrides, model: d.model, prefs: d.prefs });
-    await this.nMust(this.sb.from('recovery_profiles').upsert({ user_id: this.uid, overrides: d.overrides, model: d.model, prefs: d.prefs, updated_at: new Date().toISOString() }));
+    this.rWrite({ overrides: d.overrides, model: d.model, prefs: d.prefs, sports: d.sports });
+    const { log, ...sports } = d.sports ?? emptySports();
+    await this.nMust(this.sb.from('recovery_profiles').upsert({ user_id: this.uid, overrides: d.overrides, model: d.model, prefs: d.prefs, sports, sport_log: log, updated_at: new Date().toISOString() }));
   }
   async saveRecoveryCheckin(c: RecoveryCheckin) {
     const x = this.rCache(); this.rWrite({ checkins: [...(x.checkins ?? []).filter(y => y.id !== c.id), c].slice(-400) });
@@ -323,7 +325,7 @@ export class SupabaseRepository implements Repository {
     for (const g of s.goals ?? []) await this.saveGoal(g);
     for (const r of s.routes ?? []) await this.saveRoute(r);
     if (s.activitySettings) await this.saveActivitySettings(s.activitySettings);
-    if (s.recovery) { const r = s.recovery; await this.saveRecovery({ overrides: r.overrides ?? {}, model: r.model ?? emptyModel(), prefs: r.prefs ?? emptyRecovery().prefs }); for (const c of r.checkins ?? []) await this.saveRecoveryCheckin(c); for (const e of r.evaluations ?? []) await this.saveEvaluation(e); }
+    if (s.recovery) { const r = s.recovery; await this.saveRecovery({ overrides: r.overrides ?? {}, model: r.model ?? emptyModel(), prefs: r.prefs ?? emptyRecovery().prefs, sports: r.sports ?? emptySports() }); for (const c of r.checkins ?? []) await this.saveRecoveryCheckin(c); for (const e of r.evaluations ?? []) await this.saveEvaluation(e); }
     if (s.nutrition) { const n = s.nutrition; await this.saveNutrition(n); for (const l of n.logs ?? []) await this.saveFoodLog(l); for (const c of n.checkins ?? []) await this.saveCheckin(c); }
     for (const r of s.tests ?? []) await this.saveTest({ ...r, id: /^[0-9a-f-]{36}$/.test(r.id) ? r.id : crypto.randomUUID() });
     for (const ph of s.photos) if (ph.url.startsWith('data:')) await this.savePhoto(ph.url);

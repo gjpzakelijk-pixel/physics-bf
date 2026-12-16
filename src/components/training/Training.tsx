@@ -8,11 +8,13 @@ import type { Exercise, Muscle, Prescription, WorkoutDay } from '@/lib/engine/ty
 import { noteText } from '@/lib/i18n';
 import { dateFor } from '@/lib/dates';
 import { useApp } from '@/lib/store/app-store';
-import { Activity, ChevronDown, Clock, Flame, Info, Play, Repeat, Search, Sparkles, Zap } from '@/ui/icons';
+import { Activity, Calendar, ChevronDown, Clock, Flame, Info, Play, Repeat, Search, Sparkles, Zap } from '@/ui/icons';
 import { Button, Card, Chip, Eyebrow, H1, Segmented, Sheet, cx, inputCls } from '@/ui/primitives';
 import { ExerciseSheet } from '../exercise/ExerciseDetail';
 import { PhaseCard } from '../mobility/PhaseCard';
 import { ProposalCard } from '../recovery/Proposal';
+import { AgendaWeek, PendingSportCard, WeekPlanCard } from '../sports/Sports';
+import { AskAiButton } from '../ai/PhysicsAi';
 import { recBus } from '../recovery/useRecovery';
 import { mobBus } from '../mobility/mobStore';
 
@@ -41,6 +43,7 @@ export function Training({ onStartDay, openPerf }: { onStartDay: (d: WorkoutDay)
         <Button size="sm" variant="soft" onClick={() => mobBus.open({ kind: 'hub' })}><Sparkles size={15} />{t('mob.btn')}</Button>
         <Button size="sm" variant="soft" onClick={() => recBus.open({ kind: 'dashboard' })}><Activity size={15} />{t('rc.title')}</Button>
         <Button size="sm" variant="soft" onClick={() => recBus.open({ kind: 'core' })}><Flame size={15} />Core</Button>
+        <Button size="sm" variant="soft" onClick={() => recBus.open({ kind: 'sports' })}><Calendar size={15} />{t('sp.title')}</Button>
         {openPerf && <Button size="sm" variant="soft" onClick={openPerf}><Zap size={15} />{state.profile?.athlete?.enabled ? t(`sport.${state.profile.athlete.primarySport}`) : 'Performance'}</Button>}
       </div>
       {program.weeks <= 6
@@ -48,7 +51,10 @@ export function Training({ onStartDay, openPerf }: { onStartDay: (d: WorkoutDay)
         : <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5">{Array.from({ length: program.weeks }, (_, i) => i + 1).map(w => (
             <button key={w} onClick={() => setWeek(w)} className={cx('shrink-0 h-9 min-w-11 px-3 rounded-full text-[13px] font-semibold border flex items-center gap-1', week === w ? 'bg-white text-ink border-white' : 'border-line text-white/70')}>
               {t('common.week').slice(0, 1)}{w}{w === currentWeek && <span className="size-1.5 rounded-full bg-lime" />}</button>))}</div>}
+      <PendingSportCard />
       {plannedToday && <ProposalCard onStart={() => onStartDay(plannedToday)} />}
+      {week === currentWeek && <><AgendaWeek /><WeekPlanCard /></>}
+      <AskAiButton page="Training" detail={`week ${week}`} />
       {days[0]?.phase && <p className="text-[12.5px] text-white/70 -mt-2"><span className="text-lime font-semibold">{t('train.phase')}: {t(`phase.${days[0].phase}`)}</span> — {t(`phase_d.${days[0].phase}`)}</p>}
 
       <div className="space-y-3">

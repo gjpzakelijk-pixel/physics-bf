@@ -33,11 +33,11 @@ export function recommendCore(o: { band: Readiness | null; status: RegionStatus 
   if (backPain) return { kind: 'none', reason: { key: 'rc.core.pain' }, alt: [] };
   if (o.band === 'rest') return { kind: 'recovery', reason: { key: 'rc.core.rest' }, alt: [] };
   if (doneToday) return { kind: 'none', reason: { key: 'rc.core.done' }, alt: ['recovery'] };
-  if (o.band === 'insufficient' || abs >= 2.5) return { kind: 'recovery', reason: { key: abs >= 2.5 ? 'rc.core.sore' : 'rc.core.low' }, alt: ['activation5'] };
+  if (o.band === 'light' || abs >= 2.5) return { kind: 'recovery', reason: { key: abs >= 2.5 ? 'rc.core.sore' : 'rc.core.low' }, alt: ['activation5'] };
   if (abs >= 1.5 || lastHeavy <= 1) return { kind: 'activation5', reason: { key: abs >= 1.5 ? 'rc.core.sore_light' : 'rc.core.yesterday' }, alt: ['recovery'] };
-  if (o.band === 'limited') return { kind: 'activation5', reason: { key: 'rc.core.limited' }, alt: ['daily10', 'recovery'] };
+  if (o.band === 'adapted') return { kind: 'activation5', reason: { key: 'rc.core.limited' }, alt: ['daily10', 'recovery'] };
   if (o.trainingToday) return { kind: boxer ? 'boxing' : 'daily10', reason: { key: 'rc.core.training_day' }, alt: ['activation5', 'stability15'] };
-  const strong = o.band === 'good' && lastHeavy >= 2 && o.profile.experience !== 'beginner';
+  const strong = (o.band === 'excellent' || o.band === 'good') && lastHeavy >= 2 && o.profile.experience !== 'beginner';
   return { kind: strong ? 'advanced20' : boxer ? 'boxing' : 'stability15', reason: { key: strong ? 'rc.core.strong' : 'rc.core.free_day' }, alt: ['daily10', 'sport', 'activation5'] };
 }
 

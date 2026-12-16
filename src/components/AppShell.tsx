@@ -20,6 +20,8 @@ import { ActivitiesHub } from './activity/ActivitiesHub';
 import { NutritionHub } from './nutrition/NutritionHub';
 import { RecoveryRoot } from './recovery/RecoveryRoot';
 import { recBus } from './recovery/useRecovery';
+import { AiProactive, AiRoot, NotificationRouter } from './ai/PhysicsAi';
+import { CoachTab } from './ai/CoachTab';
 
 type Tab = 'home' | 'training' | 'coach' | 'food' | 'perf' | 'acts' | 'progress' | 'profile';
 
@@ -91,7 +93,7 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
               <div className="mt-10"><Progress toast={toast} /></div>
             </>}
             {tab === 'training' && <Training onStartDay={d => start(d)} openPerf={() => setTab('perf')} />}
-            {tab === 'coach' && <Coach />}
+            {tab === 'coach' && <CoachTab />}
             {tab === 'food' && <NutritionHub toast={toast} />}
             {tab === 'perf' && <PerformanceHub open inline onClose={() => setTab('home')} onStartDay={d => start(d)} goCoach={() => setTab('coach')} goTraining={() => setTab('training')} toast={toast} />}
             {tab === 'acts' && <ActivitiesHub open inline onClose={() => setTab('home')} toast={toast} goCoach={() => setTab('coach')} />}
@@ -126,6 +128,9 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
       )}
       <RecoveryRoot onStart={() => start(null, true)} />
       <MobilityRoot toast={toast} />
+      <AiRoot />
+      <AiProactive />
+      <NotificationRouter />
       <Toast msg={toastMsg} />
     </div>
   );

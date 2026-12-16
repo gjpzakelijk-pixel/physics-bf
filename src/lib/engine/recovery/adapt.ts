@@ -7,7 +7,8 @@ import { chooseStyle, dose, estimateMinutes, fitToTime, hash, pickForSlot, timed
 import { findAlternatives } from '../replace';
 import { allowedExercises, volumeCaps } from '../safety';
 import type { Exercise, Note, Pattern, Prescription, Profile, Program, Session, Weekday, WorkoutDay } from '../types';
-import { AREAS, JOINTS, LEGS, REGIONS, REGION_PARTS, areaOf, dayRegionLoad, exerciseRegions, type Region, type RegionStatus, type Readiness } from './model';
+import { AREAS, JOINTS, LEGS, REGIONS, REGION_PARTS, areaOf, dayRegionLoad, exerciseRegions, regionStatus, sportRegions, type LoadEvent, type RecoveryCheckin, type RecoveryModel, type Region, type RegionStatus, type Readiness, type TrainingEvaluation } from './model';
+import { addDaysIso, occurrences, occurrenceEnd, occurrenceStart, TYPE_RPE, type Occurrence, type SportsData } from '../sport-plan';
 
 export type AdaptKind = 'as_planned' | 'adjusted' | 'refocus' | 'swap' | 'active_recovery' | 'rest';
 export interface AdaptResult {
@@ -23,9 +24,13 @@ export interface AdaptResult {
 export interface AdaptInput {
   day: WorkoutDay; profile: Profile; program: Program; sessions: Session[]; status: RegionStatus;
   band: Readiness | null; currentWeek: number; todayWeekday: Weekday; minutes?: number; seed?: number;
+  /** external sport sessions on the same day and the next day (from "Mijn sporten") */
+  sportToday?: { sport: string; type: string; minutes: number }[]; sportTomorrow?: { sport: string; type: string; minutes: number }[];
 }
 const clone = <T,>(x: T): T => structuredClone(x);
 const W_MAIN = 0.5;
+/** jumps, sprints and agility: avoided when legs, knees or ankles are sore */
+const IMPACT = new Set<Pattern>(['power', 'speed', 'agility']);
 
 /** Regions an exercise loads substantially (weight ≥ 0.5) or that carry joint stress (≥ 0.3). */
 const mainRegions = (id: string) => { const w = exerciseRegions(id); return (Object.keys(w) as Region[]).filter(r => w[r]! >= (JOINTS.includes(r) ? 0.3 : W_MAIN)); };
@@ -54,13 +59,27 @@ export function adaptDay(i: AdaptInput): AdaptResult {
     if (serious) warnings.push({ key: 'rc.warn.doctor' });
   }
   const minutes = i.minutes ?? p.minutesPerWorkout;
-
-  // 1. Full rest or active recovery when the body (or a serious complaint) asks for it
-  if (i.band === 'rest' || (serious && blocked.length >= 2)) {
-    reasons.push({ key: i.band === 'rest' ? 'rc.why.rest' : 'rc.why.rest_pain' });
+  // Fixed safety rule: head-impact symptoms → no training at all and professional assessment. Nothing overrides this.
+  if (s.headImpact) {
+    warnings.unshift({ key: 'rc.warn.head' });
+    reasons.push({ key: 'rc.why.head' });
     return { ...base, kind: 'rest', adapted: { ...clone(day), exercises: [], estMinutes: 0, flag: 'rc.rest' } };
   }
-  if (i.band === 'insufficient') {
+  const hardType = (t: string) => t === 'intensive' || t === 'sparring' || t === 'match';
+  const matchTomorrow = (i.sportTomorrow ?? []).some(x => x.type === 'match');
+  const hardToday = (i.sportToday ?? []).some(x => hardType(x.type));
+  let band = i.band;
+  if ((matchTomorrow || hardToday) && (band === 'excellent' || band === 'good' || band === null)) band = 'adapted';
+  if (matchTomorrow) reasons.push({ key: 'rc.why.before_match' });
+  else if (hardToday) reasons.push({ key: 'rc.why.same_day_sport', params: { sport: (i.sportToday ?? []).find(x => hardType(x.type))!.sport } });
+  else if ((i.sportToday ?? []).length) changes.push({ key: 'rc.chg.sport_today', params: { sport: i.sportToday![0].sport } });
+
+  // 1. Full rest or active recovery when the body (or a serious complaint) asks for it
+  if (band === 'rest' || (serious && blocked.length >= 2)) {
+    reasons.push({ key: band === 'rest' ? 'rc.why.rest' : 'rc.why.rest_pain' });
+    return { ...base, kind: 'rest', adapted: { ...clone(day), exercises: [], estMinutes: 0, flag: 'rc.rest' } };
+  }
+  if (band === 'light') {
     reasons.push({ key: 'rc.why.active', params: { area: sore.length ? `rc.area.${areaOf(sore)}` : 'rc.area.body' } });
     const exs = activeRecovery(p, s, minutes);
     changes.push({ key: 'rc.chg.active' });
@@ -75,7 +94,7 @@ export function adaptDay(i: AdaptInput): AdaptResult {
     const later = i.program.days.filter(d => d.week === i.currentWeek && d.weekday > i.todayWeekday && !done.has(d.id) && d.id !== day.id)
       .map(d => ({ d, c: conflictOf(d.exercises, s), pain: d.exercises.filter(e => hitsPain(e.exerciseId, s)).length }))
       .filter(x => x.c <= 0.15 && !x.pain).sort((a, b) => a.c - b.c || a.d.weekday - b.d.weekday);
-    if (later[0] && i.band !== 'limited') {
+    if (later[0] && band !== 'adapted') {
       const other = later[0].d;
       reasons.push({ key: 'rc.why.swap', params: { area: `rc.area.${area}`, title: other.title, wd: other.weekday } });
       changes.push({ key: 'rc.chg.swap', params: { title: other.title, wd: other.weekday } });
@@ -87,7 +106,7 @@ export function adaptDay(i: AdaptInput): AdaptResult {
       reasons.push({ key: 'rc.why.refocus', params: { area: `rc.area.${area}` } });
       changes.push({ key: 'rc.chg.refocus', params: { focus: focusText(rf) } });
       if (sore.some(r => LEGS.includes(r)) && !blocked.some(r => LEGS.includes(r) || r === 'knees' || r === 'ankles')) changes.push({ key: 'rc.chg.legs_active' });
-      if (i.band === 'limited') lighten(rf, changes, true);
+      if (band === 'adapted') lighten(rf, changes, true);
       fitToTime(rf, minutes);
       return { ...base, kind: 'refocus', adapted: { ...clone(day), exercises: rf, estMinutes: estimateMinutes(rf), focus: [], flag: 'rc.refocus' } };
     }
@@ -102,10 +121,13 @@ export function adaptDay(i: AdaptInput): AdaptResult {
   const used = new Set(exs.map(e => e.exerciseId));
   for (let k = 0; k < exs.length; k++) {
     const e = exs[k], ex = getExercise(e.exerciseId); if (!ex) continue;
-    const worst = worstLevel(e.exerciseId, s), pain = hitsPain(e.exerciseId, s);
+    const legsSore = LEGS.some(r => s.level[r] >= 1.5) || s.level.knees >= 1 || s.level.ankles >= 1;
+    const impact = legsSore && (IMPACT.has(ex.pattern) || (matchTomorrow && (ex.pattern === 'squat' || ex.pattern === 'hinge' || ex.pattern === 'lunge') && e.rpe >= 7));
+    const worst = Math.max(worstLevel(e.exerciseId, s), impact ? 3 : 0), pain = hitsPain(e.exerciseId, s);
     if (pain || worst >= 3) {
-      const alt = findAlternatives(e.exerciseId, p, pain ? 'discomfort' : 'variation', [...used], 12).find(a => freshEnough(a.exercise, s, 1))
-        ?? EXERCISES.filter(x => x.pattern === ex.pattern && !used.has(x.id) && allowedIds(p).has(x.id) && freshEnough(x, s, 1))[0];
+      const okAlt = (x: Exercise) => freshEnough(x, s, 1) && !(legsSore && IMPACT.has(x.pattern));
+      const alt = findAlternatives(e.exerciseId, p, pain ? 'discomfort' : 'variation', [...used], 12).find(a => okAlt(a.exercise))
+        ?? EXERCISES.filter(x => x.pattern === ex.pattern && !used.has(x.id) && allowedIds(p).has(x.id) && okAlt(x))[0];
       if (alt) {
         const nx = 'exercise' in alt ? alt.exercise : alt;
         changes.push({ key: pain ? 'rc.chg.replace_pain' : 'rc.chg.replace', params: { ex: e.exerciseId, ex2: nx.id } });
@@ -129,13 +151,18 @@ export function adaptDay(i: AdaptInput): AdaptResult {
       c.e.sets--; if (!changes.some(n => n.key === 'rc.chg.indirect' && n.params?.region === r)) changes.push({ key: 'rc.chg.indirect', params: { region: r } });
     }
   }
-  if (i.band === 'limited') lighten(exs, changes, false);
+  if (band === 'adapted') lighten(exs, changes, false);
+  // after changes: light core stability and mobility support recovery (when the trunk itself is fine)
+  if (changes.length && !exs.some(e => getExercise(e.exerciseId)?.pattern === 'core') && s.level.abs < 1.5 && !s.pain.lower_back) {
+    const c = ['dead_bug', 'bird_dog', 'side_plank', 'plank'].find(id => allowedIds(p).has(id) && !hitsPain(id, s));
+    if (c) { exs.push({ exerciseId: c, sets: 2, repsMin: TIMED.has(c) ? 20 : 6, repsMax: TIMED.has(c) ? 30 : 8, restSec: 45, rpe: 5, timed: TIMED.has(c) || undefined, note: 'rc.note.core' }); changes.push({ key: 'rc.chg.core', params: { ex: c } }); }
+  }
   if (exs.length < 3) {
     const extra = refocus(p, day, s, minutes, i.seed ?? hash(day.id)).filter(e => !exs.some(x => x.exerciseId === e.exerciseId)).slice(0, 3 - exs.length);
     if (extra.length) { exs.push(...extra); changes.push({ key: 'rc.chg.added', params: { n: extra.length } }); }
   }
   if (!changes.length) {
-    reasons.push({ key: i.band === 'good' ? 'rc.why.good' : i.band === 'sufficient' ? 'rc.why.ok' : 'rc.why.model_ok' });
+    reasons.push({ key: band === 'excellent' ? 'rc.why.good' : band === 'good' ? 'rc.why.ok' : 'rc.why.model_ok' });
     return { ...base, kind: 'as_planned', adapted: clone(day) };
   }
   fitToTime(exs, minutes);
@@ -153,7 +180,8 @@ function lighten(exs: Prescription[], changes: Note[], already: boolean) {
 
 /** Builds today's session from regions that are recovered (e.g. chest, shoulders and core after a hard leg day). */
 export function refocus(p: Profile, day: WorkoutDay, s: RegionStatus, minutes: number, seed: number): Prescription[] {
-  const pool = allowedExercises(p).filter(e => freshEnough(e, s, 1) && e.pattern !== 'mobility');
+  const legsSore = LEGS.some(r => s.level[r] >= 1.5) || s.level.knees >= 1 || s.level.ankles >= 1;
+  const pool = allowedExercises(p).filter(e => freshEnough(e, s, 1) && e.pattern !== 'mobility' && !(legsSore && IMPACT.has(e.pattern)));
   const style = chooseStyle(p), used = new Set<string>(), week = new Map<string, number>(), out: Prescription[] = [];
   const fresh = (rs: Region[]) => rs.every(r => s.level[r] <= 1.4 && !s.pain[r]);
   const plan: { role: 'main' | 'secondary' | 'accessory'; patterns: Pattern[]; ok: boolean }[] = [
@@ -202,3 +230,40 @@ export { AREAS };
 export const freshExercises = (p: Profile, s: RegionStatus) => allowedExercises(p).filter(e => freshEnough(e, s, 1) && e.pattern !== 'mobility');
 /** True when the original session would load regions with heavy soreness or complaints (show a warning). */
 export const unsafeOriginal = (exs: Prescription[], s: RegionStatus) => ({ pain: exs.some(e => hitsPain(e.exerciseId, s)), heavy: exs.some(e => worstLevel(e.exerciseId, s) >= 3) });
+
+// ───────────────────────── week planning ─────────────────────────
+
+export interface WeekPlanInput {
+  program: Program; profile: Profile; sessions: Session[]; events: LoadEvent[]; checkins: RecoveryCheckin[]; evals: TrainingEvaluation[];
+  model: RecoveryModel; sports: SportsData; currentWeek: number; now: Date; today: string; todayWeekday: Weekday; band: Readiness | null;
+}
+export interface DayPlan extends AdaptResult { dayId: string; date: string; sportsToday: Occurrence[]; sportsTomorrow: Occurrence[] }
+const occEvent = (o: Occurrence, tz: string): LoadEvent => {
+  const rpe = TYPE_RPE[o.type], regions: Partial<Record<Region, number>> = {};
+  sportRegions(o.sport).forEach(([r, v]) => (regions[r] = v * (o.minutes / 12) * (rpe / 7)));
+  return { at: occurrenceStart(o, tz).toISOString(), regions, srpe: o.minutes * rpe, effort: Math.round(rpe / 2), minutes: o.minutes, title: o.sport, exercises: [] };
+};
+/**
+ * Looks at today and every remaining training day this week with the full agenda (gym days, planned sport sessions,
+ * matches) and the body status expected on that morning. Returns a plan per day; days that stay as planned have kind 'as_planned'.
+ */
+export function planWeek(i: WeekPlanInput): DayPlan[] {
+  const tz = i.sports.prefs.tz, done = new Set(i.sessions.filter(s => s.status === 'finished').map(s => s.dayId));
+  const end = addDaysIso(i.today, 6 - i.todayWeekday + 1);
+  const occ = occurrences(i.sports.plans, i.today, end);
+  const days = i.program.days.filter(d => d.week === i.currentWeek && d.weekday >= i.todayWeekday && !done.has(d.id)).sort((a, b) => a.weekday - b.weekday);
+  return days.map(d => {
+    const date = addDaysIso(i.today, d.weekday - i.todayWeekday);
+    const morning = new Date(new Date(date + 'T07:00:00Z').getTime());
+    const isToday = date === i.today;
+    // future load: planned sport sessions that end before this day's morning (and after now)
+    const future = occ.filter(o => !i.sports.log[o.key] && occurrenceEnd(o, tz) > i.now && occurrenceEnd(o, tz) <= morning).map(o => occEvent(o, tz));
+    const status = regionStatus([...i.events, ...future], i.checkins, i.evals, isToday ? i.now : morning, isToday ? i.today : date, i.model);
+    const sportsToday = occ.filter(o => o.date === date), sportsTomorrow = occ.filter(o => o.date === addDaysIso(date, 1));
+    const r = adaptDay({
+      day: d, profile: i.profile, program: i.program, sessions: i.sessions, status, band: isToday ? i.band : null, currentWeek: i.currentWeek, todayWeekday: d.weekday,
+      sportToday: sportsToday.map(o => ({ sport: o.sport, type: o.type, minutes: o.minutes })), sportTomorrow: sportsTomorrow.map(o => ({ sport: o.sport, type: o.type, minutes: o.minutes })),
+    });
+    return { ...r, dayId: d.id, date, sportsToday, sportsTomorrow };
+  });
+}

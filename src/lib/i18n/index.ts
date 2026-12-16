@@ -8,12 +8,13 @@ import { actEn, actNl } from './activity';
 import { mobEn, mobNl } from './mobility';
 import { nutEn, nutNl } from './nutrition';
 import { recEn, recNl } from './recovery';
+import { sportEn, sportNl } from './sports';
 import { SPORT_BY_ID } from '../engine/performance/catalog';
 
 export type Locale = 'en' | 'nl';
 export const LOCALES: Record<Locale, { label: string; dict: Partial<Record<DictKey, string>> }> = {
-  en: { label: 'English', dict: { ...en, ...perfEn, ...actEn, ...mobEn, ...nutEn, ...recEn } as typeof en },
-  nl: { label: 'Nederlands', dict: { ...nl, ...perfNl, ...actNl, ...mobNl, ...nutNl, ...recNl } },
+  en: { label: 'English', dict: { ...en, ...perfEn, ...actEn, ...mobEn, ...nutEn, ...recEn, ...sportEn } as typeof en },
+  nl: { label: 'Nederlands', dict: { ...nl, ...perfNl, ...actNl, ...mobNl, ...nutNl, ...recNl, ...sportNl } },
 };
 
 export type T = (key: string, params?: Record<string, string | number>) => string;

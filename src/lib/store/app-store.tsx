@@ -399,7 +399,7 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
   const deleteFood = async (id: string) => { setState(s => ({ ...s, nutrition: { ...s.nutrition, logs: s.nutrition.logs.filter(x => x.id !== id) } })); await q.deleteFoodLog(id); };
   const addWater = async (date: string, ml: number) => { const w = stateRef.current.nutrition.water; await saveNutrition({ water: { ...w, [date]: Math.max(0, (w[date] ?? 0) + ml) } }); };
   const saveNutritionCheckin = async (c: Checkin) => { setState(s => ({ ...s, nutrition: { ...s.nutrition, checkins: [...s.nutrition.checkins.filter(x => x.id !== c.id), c] } })); await q.saveCheckin(c); };
-  const recoveryDoc = (r: AppState['recovery']): RecoveryDoc => ({ overrides: r.overrides, model: r.model, prefs: r.prefs });
+  const recoveryDoc = (r: AppState['recovery']): RecoveryDoc => ({ overrides: r.overrides, model: r.model, prefs: r.prefs, sports: r.sports });
   const saveRecovery = async (p2: Partial<RecoveryDoc>) => {
     const next = { ...stateRef.current.recovery, ...p2 }; stateRef.current = { ...stateRef.current, recovery: next };
     setState(s => ({ ...s, recovery: { ...s.recovery, ...p2 } })); await q.saveRecovery(recoveryDoc(next));

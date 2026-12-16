@@ -14,7 +14,7 @@ const out = process.argv[2] ?? path.join(root, 'preview', 'formai-preview.html')
 
 const js = await esbuild.build({
   entryPoints: [path.join(root, 'preview/entry.tsx')], bundle: true, minify: true, write: false, format: 'iife', target: 'es2020',
-  jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_PAYMENTS_ENABLED': '"false"' },
+  jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_PAYMENTS_ENABLED': '"false"', 'process.env.NEXT_PUBLIC_SUPABASE_URL': '""', 'process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY': '""' },
   alias: {
     '@': path.join(root, 'src'),
     'lucide-react': path.join(root, 'preview/shims/lucide-react.tsx'),

@@ -2,34 +2,49 @@
 // what the app learns about the individual user. Deterministic and explainable; no medical claims.
 import type { Activity } from '../../activity/types';
 import { getExercise } from '../exercises';
+import { CATALOG } from '../performance/catalog';
+import { activityOf, addDaysIso, occurrenceEnd, occurrenceStart, occurrences, TYPE_RPE, todayIn, type SportsData } from '../sport-plan';
 import type { BodyPart } from '../mobility/types';
 import type { Exercise, Muscle, Note, Prescription, Session, WorkoutDay } from '../types';
 
-export type Region = 'chest' | 'shoulders' | 'biceps' | 'triceps' | 'forearms' | 'upper_back' | 'lower_back' | 'abs' | 'obliques' | 'hips' | 'glutes' | 'quads' | 'hamstrings' | 'calves' | 'neck' | 'knees' | 'ankles' | 'groin';
-export const REGIONS: Region[] = ['neck', 'chest', 'shoulders', 'biceps', 'triceps', 'forearms', 'upper_back', 'lower_back', 'abs', 'obliques', 'hips', 'glutes', 'groin', 'quads', 'hamstrings', 'knees', 'calves', 'ankles'];
+export type Region = 'chest' | 'shoulders' | 'biceps' | 'triceps' | 'forearms' | 'upper_back' | 'lower_back' | 'abs' | 'obliques' | 'hips' | 'glutes' | 'quads' | 'hamstrings' | 'calves' | 'neck' | 'knees' | 'ankles' | 'groin' | 'wrists';
+export const REGIONS: Region[] = ['neck', 'chest', 'shoulders', 'biceps', 'triceps', 'forearms', 'wrists', 'upper_back', 'lower_back', 'abs', 'obliques', 'hips', 'glutes', 'groin', 'quads', 'hamstrings', 'knees', 'calves', 'ankles'];
 /** Joints and the neck: load there is stress, not muscle soreness. */
-export const JOINTS: Region[] = ['knees', 'ankles', 'neck'];
+export const JOINTS: Region[] = ['knees', 'ankles', 'neck', 'wrists'];
 /** 0 recovered (green) · 1 light (yellow) · 2 moderate (orange) · 3 heavy (red) · 4 extreme (dark red) */
 export type Level = 0 | 1 | 2 | 3 | 4;
 /** Complaints are not soreness: they block loading of that region and lead to advice, never to "train through it". */
 export type Complaint = 'joint' | 'sharp' | 'injury' | 'swelling';
 export const COMPLAINTS: Complaint[] = ['joint', 'sharp', 'injury', 'swelling'];
-export interface RegionReport { level: Level; complaints?: Complaint[] }
+/** Per body part: level 0–4 (used by the engine) and, when entered on the 0–10 scale, the original score and type. */
+export interface RegionReport { level: Level; score?: number; kind?: 'soreness' | 'fatigue'; complaints?: Complaint[] }
+/** 0–10 → 0–4: 0 none · 1–3 light · 4–5 moderate · 6–7 heavy · 8–10 extreme */
+export const levelFromScore = (n: number): Level => (n <= 0 ? 0 : n <= 3 ? 1 : n <= 5 ? 2 : n <= 7 ? 3 : 4);
+/** Complaints listed after a session (several at once). */
+export type EvalComplaint = 'none' | 'light_soreness' | 'heavy_soreness' | 'stiffness' | 'joint_pain' | 'reduced_mobility' | 'possible_injury' | 'existing_injury' | 'other';
+export const EVAL_COMPLAINTS: EvalComplaint[] = ['none', 'light_soreness', 'heavy_soreness', 'stiffness', 'joint_pain', 'reduced_mobility', 'possible_injury', 'existing_injury', 'other'];
 export type BodyReport = Partial<Record<Region, RegionReport>>;
 
 export interface TrainingEvaluation {
   id: string; sessionId: string; dayId: string; at: string;
-  /** 5 very hard · 4 hard · 3 moderate · 2 light · 1 very light */
-  effort: 1 | 2 | 3 | 4 | 5;
+  /** 6 extremely hard · 5 very hard · 4 hard · 3 moderate · 2 light · 1 very light */
+  effort: 1 | 2 | 3 | 4 | 5 | 6;
   loaded: Region[]; fatigue: 1 | 2 | 3 | 4 | 5; energyLeft: 1 | 2 | 3 | 4 | 5;
   body: BodyReport; note?: string; durationMin: number;
+  /** 1 excellent … 6 exhausted */
+  feeling?: 1 | 2 | 3 | 4 | 5 | 6;
+  complaints?: EvalComplaint[]; mental?: number; concentration?: number; quality?: number;
+  /** symptoms after a blow to the head (headache, dizziness, nausea, blurred vision…) */
+  headImpact?: boolean;
+  /** external sport session this evaluation belongs to */
+  sport?: { occKey: string; sport: string; type: string };
 }
 export interface RecoveryCheckin {
   id: string; date: string; at: string;
   sleepQuality: 1 | 2 | 3 | 4 | 5; sleepHours: number; energy: 1 | 2 | 3 | 4 | 5;
   /** 1 fresh … 5 exhausted */
   physical: 1 | 2 | 3 | 4 | 5; mental: 1 | 2 | 3 | 4 | 5;
-  readiness: 1 | 2 | 3 | 4 | 5; body: BodyReport; note?: string;
+  readiness: 1 | 2 | 3 | 4 | 5; body: BodyReport; note?: string; headImpact?: boolean;
   /** stored so history keeps the score that was shown */
   score?: number;
 }
@@ -45,7 +60,7 @@ export const emptyModel = (): RecoveryModel => ({ regionFactor: {}, exerciseSore
 // ───────────────────────── exercise → regions ─────────────────────────
 const MUSCLE_REGIONS: Record<Muscle, [Region, number][]> = {
   chest: [['chest', 1]], back: [['upper_back', 1], ['lower_back', 0.25]], shoulders: [['shoulders', 1]], biceps: [['biceps', 1]], triceps: [['triceps', 1]],
-  forearms: [['forearms', 1]], abs: [['abs', 1], ['obliques', 0.5]], quads: [['quads', 1]], hamstrings: [['hamstrings', 1]], glutes: [['glutes', 1], ['hips', 0.35]], calves: [['calves', 1]],
+  forearms: [['forearms', 1], ['wrists', 0.3]], abs: [['abs', 1], ['obliques', 0.5]], quads: [['quads', 1]], hamstrings: [['hamstrings', 1]], glutes: [['glutes', 1], ['hips', 0.35]], calves: [['calves', 1]],
 };
 const cache = new Map<string, Partial<Record<Region, number>>>();
 /** How much one set of an exercise loads each region (primary 1, secondary 0.5, plus joint / indirect stress). */
@@ -70,7 +85,7 @@ function patternStress(ex: Exercise): [Region, number][] {
     case 'power': case 'speed': return [['knees', 0.4 * ex.impact], ['ankles', 0.4 * ex.impact]];
     case 'agility': return [['ankles', 0.5], ['knees', 0.3], ['groin', 0.3]];
     case 'conditioning': return ex.impact >= 2 ? [['knees', 0.3], ['ankles', 0.4]] : [];
-    case 'carry': return [['forearms', 0.6], ['upper_back', 0.3], ['neck', 0.2]];
+    case 'carry': return [['forearms', 0.6], ['wrists', 0.4], ['upper_back', 0.3], ['neck', 0.2]];
     case 'vertical_push': return [['neck', 0.1]];
     case 'skill': return [['shoulders', 0.4], ['obliques', 0.5], ['neck', 0.15]];
     case 'core': return ex.id.includes('pallof') || ex.id.includes('side_plank') ? [['obliques', 0.5]] : [];
@@ -85,18 +100,21 @@ const SPORT_REGIONS: Partial<Record<Activity['sport'], [Region, number][]>> = {
   ride: [['quads', 0.9], ['glutes', 0.5], ['calves', 0.3]], mtb: [['quads', 0.9], ['glutes', 0.5], ['forearms', 0.4], ['upper_back', 0.3]], indoor_ride: [['quads', 0.9], ['glutes', 0.5]],
   outdoor_intervals: [['quads', 0.8], ['hamstrings', 0.6], ['calves', 0.8], ['ankles', 0.4]],
   swim_pool: [['shoulders', 0.9], ['upper_back', 0.7], ['triceps', 0.3]], swim_open: [['shoulders', 0.9], ['upper_back', 0.7]],
-  boxing: [['shoulders', 1], ['obliques', 0.6], ['calves', 0.5], ['upper_back', 0.4], ['triceps', 0.4], ['neck', 0.2]],
+  boxing: [['shoulders', 1], ['forearms', 0.7], ['wrists', 0.5], ['obliques', 0.6], ['calves', 0.5], ['upper_back', 0.4], ['triceps', 0.4], ['neck', 0.2]],
+  football: [['quads', 1], ['hamstrings', 1], ['calves', 0.9], ['groin', 0.7], ['hips', 0.5], ['knees', 0.6], ['ankles', 0.7], ['glutes', 0.4]],
+  tennis: [['shoulders', 0.8], ['forearms', 0.8], ['wrists', 0.5], ['obliques', 0.6], ['calves', 0.6], ['quads', 0.5], ['knees', 0.4], ['ankles', 0.5]],
+  basketball: [['quads', 0.9], ['calves', 0.9], ['knees', 0.7], ['ankles', 0.8], ['hamstrings', 0.5], ['shoulders', 0.3]],
   kickboxing: [['shoulders', 0.9], ['obliques', 0.6], ['hips', 0.5], ['quads', 0.5], ['calves', 0.5]],
   muay_thai: [['shoulders', 0.8], ['obliques', 0.6], ['hips', 0.6], ['quads', 0.6], ['calves', 0.6], ['neck', 0.3]],
   mma: [['shoulders', 0.8], ['obliques', 0.6], ['upper_back', 0.6], ['hips', 0.5], ['neck', 0.4], ['forearms', 0.5]],
   hiit: [['quads', 0.6], ['shoulders', 0.4], ['abs', 0.4], ['calves', 0.4], ['knees', 0.3]], row: [['upper_back', 0.8], ['quads', 0.6], ['lower_back', 0.3]],
 };
-const EFFORT_MULT = [0, 0.6, 0.8, 1, 1.2, 1.4];
+const EFFORT_MULT = [0, 0.6, 0.8, 1, 1.2, 1.4, 1.6];
 
 // ───────────────────────── load history ─────────────────────────
 export interface LoadEvent { at: string; regions: Partial<Record<Region, number>>; srpe: number; effort: number; minutes: number; title?: string; exercises: string[] }
 /** One entry per finished session or sport activity with its load per region and its session-RPE load. */
-export function loadEvents(sessions: Session[], activities: Activity[], evals: TrainingEvaluation[]): LoadEvent[] {
+export function loadEvents(sessions: Session[], activities: Activity[], evals: TrainingEvaluation[], sportByActivity: Record<string, string> = {}): LoadEvent[] {
   const byS = new Map(evals.map(e => [e.sessionId, e]));
   const out: LoadEvent[] = [];
   for (const s of sessions) {
@@ -120,17 +138,36 @@ export function loadEvents(sessions: Session[], activities: Activity[], evals: T
     const minutes = Math.round((a.movingSec || a.durationSec) / 60); if (minutes < 5) continue;
     const rpe = a.rpe ?? 5, effort = Math.max(1, Math.min(5, Math.round(rpe / 2))) as 1;
     const regions: Partial<Record<Region, number>> = {};
-    (SPORT_REGIONS[a.sport] ?? []).forEach(([r, v]) => (regions[r] = v * (minutes / 12) * (rpe / 7)));
+    (sportByActivity[a.id] ? sportRegions(sportByActivity[a.id]) : SPORT_REGIONS[a.sport] ?? []).forEach(([r, v]) => (regions[r] = v * (minutes / 12) * (rpe / 7)));
     out.push({ at: a.startedAt, regions, srpe: minutes * rpe, effort, minutes, title: a.name, exercises: [] });
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
-const rpeOf = (effort: number) => [0, 3, 4.5, 6, 7.5, 9][effort];
+/** Regions a sport loads: hand-tuned for common sports, otherwise derived from the catalogue (muscles, leg / upper load). */
+export function sportRegions(sport: string): [Region, number][] {
+  const own = SPORT_REGIONS[activityOf(sport)];
+  if (own && activityOf(sport) !== 'other') return own;
+  const def = CATALOG.find(c => c.id === sport); if (!def) return [['quads', 0.5], ['shoulders', 0.4], ['abs', 0.3], ['calves', 0.4]];
+  const out = new Map<Region, number>();
+  def.muscles.forEach(m => MUSCLE_REGIONS[m].forEach(([r, v]) => out.set(r, Math.max(out.get(r) ?? 0, v * 0.8))));
+  if (def.legLoad) { out.set('knees', 0.3 * def.legLoad); out.set('ankles', 0.3 * def.legLoad); }
+  return [...out];
+}
+/** Planned sport sessions that have ended but are not checked in yet count as planned (typical RPE per type). */
+export function sportEvents(d: SportsData, now: Date): LoadEvent[] {
+  const today = todayIn(d.prefs.tz, now);
+  return occurrences(d.plans, addDaysIso(today, -7), today).filter(o => !d.log[o.key] && occurrenceEnd(o, d.prefs.tz) <= now).map(o => {
+    const rpe = TYPE_RPE[o.type], regions: Partial<Record<Region, number>> = {};
+    sportRegions(o.sport).forEach(([r, v]) => (regions[r] = v * (o.minutes / 12) * (rpe / 7)));
+    return { at: occurrenceStart(o, d.prefs.tz).toISOString(), regions, srpe: o.minutes * rpe, effort: Math.round(rpe / 2), minutes: o.minutes, title: o.sport, exercises: [] };
+  });
+}
+export const rpeOf = (effort: number) => [0, 3, 4.5, 6, 7.5, 8.5, 9.5][Math.max(0, Math.min(6, effort))];
 
 /** Recovery time constant (hours) per region before the personal factor. */
 const TAU: Record<Region, number> = {
   quads: 30, hamstrings: 30, glutes: 28, lower_back: 30, chest: 24, upper_back: 24, shoulders: 24, hips: 24, groin: 26,
-  biceps: 18, triceps: 18, forearms: 16, calves: 18, abs: 16, obliques: 16, neck: 20, knees: 24, ankles: 22,
+  biceps: 18, triceps: 18, forearms: 16, wrists: 22, calves: 18, abs: 16, obliques: 16, neck: 20, knees: 24, ankles: 22,
 };
 const toLevel = (units: number) => 4 * (1 - Math.exp(-units / 8));
 /** Predicted fatigue (0–4, fractional) per region from training history. */
@@ -144,7 +181,9 @@ export function predictedFatigue(events: LoadEvent[], now: Date, model: Recovery
   return res;
 }
 
-export interface RegionStatus { level: Record<Region, number>; source: Record<Region, 'checkin' | 'evaluation' | 'model'>; pain: Partial<Record<Region, Complaint[]>>; reportedAt?: string }
+export interface RegionStatus { level: Record<Region, number>; source: Record<Region, 'checkin' | 'evaluation' | 'model'>; pain: Partial<Record<Region, Complaint[]>>; reportedAt?: string;
+  /** head-impact symptoms reported in the last 7 days and not cleared by a later check-in: no intensive training */
+  headImpact?: boolean }
 /**
  * Current status per region. A check-in from today is the truth for soreness (what you feel beats the model).
  * Without one, an earlier report fades by about one level a day and is combined with the model's prediction.
@@ -171,20 +210,25 @@ export function regionStatus(events: LoadEvent[], checkins: RecoveryCheckin[], e
       if (faded > level[r]) { level[r] = Math.round(faded * 10) / 10; source[r] = last.kind; }
     });
   }
-  return { level, source, pain, reportedAt: todayCheck?.at };
+  // Head-impact symptoms stay active for 7 days (a check-in without symptoms does not clear them: that needs a professional).
+  const headImpact = [...checkins, ...evals].some(x => x.headImpact && (now.getTime() - new Date(x.at).getTime()) / 864e5 <= 7);
+  return { level, source, pain, reportedAt: todayCheck?.at, headImpact };
 }
 export const levelOf = (v: number): Level => (v >= 3.5 ? 4 : v >= 2.5 ? 3 : v >= 1.5 ? 2 : v >= 0.5 ? 1 : 0);
 
 // ───────────────────────── Recovery Score ─────────────────────────
-export type Readiness = 'good' | 'sufficient' | 'limited' | 'insufficient' | 'rest';
+/** 90–100 excellent · 75–89 good · 50–74 adapted training · 25–49 light / recovery · 0–24 rest */
+export type Readiness = 'excellent' | 'good' | 'adapted' | 'light' | 'rest';
 export interface ScoreResult {
   score: number; raw: number; band: Readiness;
   parts: { key: string; value: number; weight: number }[];
   /** set when complaints lowered the score: they always weigh heavier than the calculation */
-  cappedBy?: 'joint' | 'serious';
+  cappedBy?: 'joint' | 'serious' | 'head';
+  /** no check-in: estimated from training data only */
+  estimated?: boolean;
   acwr: number | null; yesterdayLoad: number;
 }
-export const bandOf = (s: number): Readiness => (s >= 80 ? 'good' : s >= 60 ? 'sufficient' : s >= 40 ? 'limited' : s >= 20 ? 'insufficient' : 'rest');
+export const bandOf = (s: number): Readiness => (s >= 90 ? 'excellent' : s >= 75 ? 'good' : s >= 50 ? 'adapted' : s >= 25 ? 'light' : 'rest');
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** Training load per local day (session-RPE: minutes × RPE). */
 export function dailyLoad(events: LoadEvent[]): Map<string, { load: number; effort: number; n: number }> {
@@ -197,7 +241,7 @@ export function acuteChronic(events: LoadEvent[], now: Date) {
   const acute = d(7), chronic = d(28) / 4;
   return { acute, chronic, acwr: chronic >= 200 ? Math.round((acute / chronic) * 100) / 100 : null };
 }
-export function recoveryScore(c: Pick<RecoveryCheckin, 'sleepQuality' | 'sleepHours' | 'energy' | 'physical' | 'mental' | 'readiness' | 'body'>, events: LoadEvent[], now: Date): ScoreResult {
+export function recoveryScore(c: Pick<RecoveryCheckin, 'sleepQuality' | 'sleepHours' | 'energy' | 'physical' | 'mental' | 'readiness' | 'body' | 'headImpact'>, events: LoadEvent[], now: Date): ScoreResult {
   const h = c.sleepHours, hours = h < 5 ? 0 : h < 6 ? 0.4 : h < 7 ? 0.7 : h <= 9.5 ? 1 : 0.85;
   const levels: number[] = REGIONS.filter(r => !JOINTS.includes(r)).map(r => c.body[r]?.level ?? 0).sort((a, b) => b - a);
   const top = levels.slice(0, 3), sore = 1 - (0.6 * top[0] + 0.4 * (top.reduce((a, b) => a + b, 0) / 3)) / 4;
@@ -213,9 +257,24 @@ export function recoveryScore(c: Pick<RecoveryCheckin, 'sleepQuality' | 'sleepHo
   const raw = Math.round(parts.reduce((a, p) => a + p.value * p.weight, 0) * 100);
   const complaints = Object.values(c.body).flatMap(x => x?.complaints ?? []);
   let score = raw, cappedBy: ScoreResult['cappedBy'];
-  if (complaints.some(x => x !== 'joint') && score > 39) { score = 39; cappedBy = 'serious'; }
-  else if (complaints.includes('joint') && score > 59) { score = 59; cappedBy = 'joint'; }
+  if (c.headImpact && score > 24) { score = 24; cappedBy = 'head'; }
+  else if (complaints.some(x => x !== 'joint') && score > 49) { score = 49; cappedBy = 'serious'; }
+  else if (complaints.includes('joint') && score > 74) { score = 74; cappedBy = 'joint'; }
   return { score, raw, band: bandOf(score), parts, cappedBy, acwr: ac.acwr, yesterdayLoad: Math.round(yest) };
+}
+
+/** Without a check-in: an estimate from training data only (soreness predicted by the model + load). Clearly flagged. */
+export function estimatedScore(status: RegionStatus, events: LoadEvent[], now: Date): ScoreResult {
+  const levels = REGIONS.filter(r => !JOINTS.includes(r)).map(r => status.level[r]).sort((a, b) => b - a);
+  const sore = 1 - (0.6 * levels[0] + 0.4 * ((levels[0] + levels[1] + levels[2]) / 3)) / 4;
+  const yest = events.filter(e => { const x = (now.getTime() - new Date(e.at).getTime()) / 36e5; return x >= 0 && x < 30; }).reduce((a, e) => a + e.srpe, 0);
+  const ac = acuteChronic(events, now);
+  const load = Math.max(0, 1 - Math.min(1, (yest / 500) * 0.5 + Math.max(0, (ac.acwr ?? 1) - 1.3) * 1.2));
+  const parts = [{ key: 'soreness', value: sore, weight: 0.6 }, { key: 'load', value: load, weight: 0.4 }];
+  let score = Math.round((sore * 0.6 + load * 0.4) * 100); const raw = score; let cappedBy: ScoreResult['cappedBy'];
+  if (status.headImpact && score > 24) { score = 24; cappedBy = 'head'; }
+  else if (Object.values(status.pain).some(c => c?.some(x => x !== 'joint')) && score > 49) { score = 49; cappedBy = 'serious'; }
+  return { score, raw, band: bandOf(score), parts, cappedBy, acwr: ac.acwr, yesterdayLoad: Math.round(yest), estimated: true };
 }
 
 // ───────────────────────── learning ─────────────────────────
@@ -277,7 +336,7 @@ const nextDay = (iso: string) => { const t = new Date(iso + 'T12:00:00'); t.setD
 
 // ───────────────────────── helpers ─────────────────────────
 export const REGION_PARTS: Record<Region, BodyPart[]> = {
-  chest: ['chest'], shoulders: ['shoulders'], biceps: ['arms'], triceps: ['arms'], forearms: ['arms', 'wrists'], upper_back: ['upper_back'], lower_back: ['lower_back'],
+  chest: ['chest'], shoulders: ['shoulders'], biceps: ['arms'], triceps: ['arms'], forearms: ['arms', 'wrists'], wrists: ['wrists'], upper_back: ['upper_back'], lower_back: ['lower_back'],
   abs: ['core'], obliques: ['core'], hips: ['hips'], glutes: ['glutes'], quads: ['quads'], hamstrings: ['hamstrings'], calves: ['calves'], neck: ['neck'], knees: ['knees'], ankles: ['ankles'], groin: ['groin'],
 };
 export const LEGS: Region[] = ['quads', 'hamstrings', 'glutes', 'calves', 'hips', 'groin'];

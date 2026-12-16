@@ -12,6 +12,7 @@ import { WeekPlan } from './WeekPlan';
 import { Shopping } from './Shopping';
 import { CoachTab } from './CoachTab';
 import { useNutrition } from './useNutrition';
+import { AskAiButton } from '../ai/PhysicsAi';
 
 type Sub = 'today' | 'plan' | 'shop' | 'coach' | 'prefs';
 export function NutritionHub({ toast }: { toast: (m: string) => void }) {
@@ -35,6 +36,7 @@ export function NutritionHub({ toast }: { toast: (m: string) => void }) {
   return (
     <div className="space-y-5">
       <div><Eyebrow>{L('Voeding', 'Nutrition')}</Eyebrow><H1>{SUBS.find(s => s[0] === sub)![1]}</H1></div>
+      <AskAiButton page={L('Voeding', 'Nutrition')} detail={SUBS.find(s => s[0] === sub)![1]} />
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">{SUBS.map(([id, l]) => <button key={id} onClick={() => setSub(id)} className={cx('shrink-0 h-9 px-3.5 rounded-full text-[13px] font-semibold border', sub === id ? 'bg-white text-ink border-white' : 'bg-graphite border-line text-white/70')}>{l}</button>)}</div>
       {err && <Warn>{err}</Warn>}
       {!n.plan && sub !== 'prefs' && sub !== 'coach' ? <div className="space-y-3"><Note>{L('Er is nog geen plan.', 'There is no plan yet.')}</Note><Button onClick={() => regenerate(n.prefs!)}>{L('Maak plan', 'Create plan')}</Button></div> : <>
