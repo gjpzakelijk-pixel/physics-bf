@@ -4,15 +4,19 @@
 import type { Equipment, Goal, Note, Restriction, WorkoutDay, Muscle, Profile } from '../types';
 import { LIB_A } from './lib-a';
 import { LIB_B } from './lib-b';
+import { LIB_CORE } from './lib-core';
+export { LIB_CORE, CORE_META, CORE_IDS, type CoreMeta, type CoreKind } from './lib-core';
 import type { BodyPart, MobCat, MobEquip, MobExercise, Routine, RoutineItem, RoutinePhase, TrainType } from './types';
 
 export * from './types';
 export const MOB_LIBRARY: MobExercise[] = [...LIB_A, ...LIB_B];
-const BY_ID = new Map(MOB_LIBRARY.map(e => [e.id, e]));
+/** Everything a user can browse and play: the mobility library plus the core library. */
+export const FULL_LIBRARY: MobExercise[] = [...MOB_LIBRARY, ...LIB_CORE];
+const BY_ID = new Map(FULL_LIBRARY.map(e => [e.id, e]));
 export const getMob = (id: string, custom: MobExercise[] = []) => BY_ID.get(id) ?? custom.find(e => e.id === id);
 
 export const BODY_PARTS: BodyPart[] = ['neck', 'shoulders', 'chest', 'arms', 'wrists', 'upper_back', 'lower_back', 'core', 'hips', 'groin', 'glutes', 'quads', 'hamstrings', 'knees', 'calves', 'ankles', 'full_body'];
-export const CATS: MobCat[] = ['warmup', 'dynamic', 'static', 'mobility', 'cooldown', 'recovery', 'foam', 'activation', 'flexibility', 'balance'];
+export const CATS: MobCat[] = ['warmup', 'dynamic', 'static', 'mobility', 'cooldown', 'recovery', 'foam', 'activation', 'flexibility', 'balance', 'core'];
 export const MOB_EQUIP: MobEquip[] = ['none', 'mat', 'band', 'foam_roller', 'jump_rope', 'wall', 'bench', 'step', 'ball', 'stick', 'bar', 'bike'];
 export const TRAIN_TYPES: TrainType[] = ['boxing', 'sparring', 'strength', 'running', 'hiit', 'upper', 'lower', 'full', 'explosive', 'endurance', 'recovery', 'mobility'];
 /** Things almost everyone has at hand. */

@@ -3,9 +3,9 @@ import { NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase/server';
 
 const TABLES = ['users', 'user_profiles', 'fitness_goals', 'exercise_preferences', 'physical_restrictions', 'workout_programs', 'workout_days',
-  'workout_exercises', 'workout_sessions', 'completed_sets', 'personal_records', 'progress_measurements', 'ai_recommendations', 'user_feedback', 'performance_results', 'activities', 'daily_metrics', 'user_goals', 'planned_routes', 'nutrition_profiles', 'food_logs', 'nutrition_checkins'] as const;
+  'workout_exercises', 'workout_sessions', 'completed_sets', 'personal_records', 'progress_measurements', 'ai_recommendations', 'user_feedback', 'performance_results', 'activities', 'daily_metrics', 'user_goals', 'planned_routes', 'nutrition_profiles', 'food_logs', 'nutrition_checkins', 'recovery_profiles', 'recovery_checkins', 'training_evaluations'] as const;
 /** tables from later migrations: skipped (not failed) when the migration hasn't run yet */
-const OPTIONAL = new Set<string>(['nutrition_profiles', 'food_logs', 'nutrition_checkins']);
+const OPTIONAL = new Set<string>(['nutrition_profiles', 'food_logs', 'nutrition_checkins', 'recovery_profiles', 'recovery_checkins', 'training_evaluations']);
 
 export async function GET() {
   const sb = await supabaseServer();

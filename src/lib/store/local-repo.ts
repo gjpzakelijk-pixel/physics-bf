@@ -2,11 +2,12 @@
 import type { AppState, Photo, Repository } from './types';
 import { emptyState } from './types';
 import { emptyNutrition } from '../nutrition/state';
+import { emptyRecovery } from '../engine/recovery/state';
 
 const KEY = 'formai:v1';
 
 function read(): AppState | null {
-  try { const raw = localStorage.getItem(KEY); if (!raw) return null; const s = { ...emptyState(), ...JSON.parse(raw) }; s.nutrition = { ...emptyNutrition(), ...(s.nutrition ?? {}) }; return s; } catch { return null; }
+  try { const raw = localStorage.getItem(KEY); if (!raw) return null; const s = { ...emptyState(), ...JSON.parse(raw) }; s.nutrition = { ...emptyNutrition(), ...(s.nutrition ?? {}) }; s.recovery = { ...emptyRecovery(), ...(s.recovery ?? {}) }; return s; } catch { return null; }
 }
 function write(s: AppState) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { console.warn('[formai] local save failed', e); }
@@ -67,6 +68,9 @@ export class LocalRepository implements Repository {
   async saveFoodLog(l: AppState['nutrition']['logs'][number]) { const n = this.state.nutrition; n.logs = [...n.logs.filter(x => x.id !== l.id), l]; this.commit(); }
   async deleteFoodLog(id: string) { const n = this.state.nutrition; n.logs = n.logs.filter(x => x.id !== id); this.commit(); }
   async saveCheckin(c: AppState['nutrition']['checkins'][number]) { const n = this.state.nutrition; n.checkins = [...n.checkins.filter(x => x.id !== c.id), c]; this.commit(); }
+  async saveRecovery(d: import('../engine/recovery/state').RecoveryDoc) { this.state.recovery = { ...this.state.recovery, ...d }; this.commit(); }
+  async saveRecoveryCheckin(c: AppState['recovery']['checkins'][number]) { const r = this.state.recovery; r.checkins = [...r.checkins.filter(x => x.id !== c.id), c]; this.commit(); }
+  async saveEvaluation(e: AppState['recovery']['evaluations'][number]) { const r = this.state.recovery; r.evaluations = [...r.evaluations.filter(x => x.id !== e.id), e]; this.commit(); }
   async saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>) { Object.assign(this.state, meta); this.commit(); }
   async exportAll(state: AppState) {
     const { photos, ...rest } = state;

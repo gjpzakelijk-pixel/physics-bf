@@ -1,7 +1,7 @@
 // Warm-up, mobility, stretching, cool-down & recovery library — types.
 import type { PoseKey, Restriction } from '../types';
 
-export type MobCat = 'warmup' | 'dynamic' | 'static' | 'mobility' | 'cooldown' | 'recovery' | 'foam' | 'activation' | 'flexibility' | 'balance';
+export type MobCat = 'warmup' | 'dynamic' | 'static' | 'mobility' | 'cooldown' | 'recovery' | 'foam' | 'activation' | 'flexibility' | 'balance' | 'core';
 export type BodyPart = 'neck' | 'shoulders' | 'chest' | 'arms' | 'wrists' | 'upper_back' | 'lower_back' | 'core' | 'hips' | 'groin' | 'glutes' | 'quads' | 'hamstrings' | 'knees' | 'calves' | 'ankles' | 'full_body';
 export type MobEquip = 'none' | 'mat' | 'band' | 'foam_roller' | 'jump_rope' | 'wall' | 'bench' | 'stick' | 'ball' | 'step' | 'bar' | 'bike';
 export type MobGoal = 'warm' | 'activate' | 'mobility' | 'flexibility' | 'recovery' | 'balance' | 'breathing' | 'power';

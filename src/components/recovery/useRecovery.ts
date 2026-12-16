@@ -1,0 +1,80 @@
+'use client';
+import { useMemo, useSyncExternalStore } from 'react';
+import { adaptDay, coreHistory, insights, learn, loadEvents, recommendCore, recoveryScore, regionStatus, type AdaptResult, type DayOverride, type RecoveryCheckin, type TrainingEvaluation } from '@/lib/engine/recovery';
+import { getExercise } from '@/lib/engine/exercises';
+import type { Note, WorkoutDay } from '@/lib/engine/types';
+import { todayWeekday } from '@/lib/dates';
+import { useApp } from '@/lib/store/app-store';
+
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const rid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+// ── open sheets from anywhere (home, training, workout) ──
+export type RecOpen = { kind: 'checkin'; then?: () => void } | { kind: 'dashboard' } | { kind: 'proposal'; then?: () => void } | { kind: 'core' } | { kind: 'core_ex'; id: string } | null;
+let cur: RecOpen = null; const subs = new Set<() => void>();
+export const recBus = { open: (o: RecOpen) => { cur = o; subs.forEach(f => f()); }, close: () => { cur = null; subs.forEach(f => f()); }, get: () => cur };
+export const useRecBus = () => useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f); }, () => cur, () => null);
+
+/** Renders an engine note in the user's language (regions, exercises, days and areas are translated too). */
+export function useRcText() {
+  const { t, locale } = useApp();
+  return (n: Note) => {
+    let s = t(n.key);
+    for (const [k, v] of Object.entries(n.params ?? {})) {
+      const val = String(v);
+      const out = k === 'ex' || k === 'ex2' ? val.split(',').map(id => getExercise(id)?.name[locale] ?? id).join(', ')
+        : k === 'region' || k === 'regions' || k === 'focus' ? val.split(',').filter(Boolean).map(r => t(`rc.r.${r}`).toLowerCase()).join(', ')
+        : k === 'area' ? t(val) : k === 'title' || k === 'a' || k === 'b' ? t(val) : k === 'wd' ? t(`wd.${val}`).toLowerCase() : val;
+      s = s.split(`{${k}}`).join(out);
+    }
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+}
+
+export function useRecovery() {
+  const app = useApp();
+  const { state, currentWeek, plannedToday } = app;
+  const rec = state.recovery;
+  const today = localDay();
+  const now = useMemo(() => new Date(), [rec.checkins.length, rec.evaluations.length, state.sessions.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const events = useMemo(() => loadEvents(state.sessions, state.activities, rec.evaluations), [state.sessions, state.activities, rec.evaluations]);
+  const checkin = useMemo(() => rec.checkins.filter(c => c.date === today).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null, [rec.checkins, today]);
+  const status = useMemo(() => regionStatus(events, rec.checkins, rec.evaluations, now, today, rec.model), [events, rec.checkins, rec.evaluations, now, today, rec.model]);
+  const score = useMemo(() => (checkin ? recoveryScore(checkin, events, now) : null), [checkin, events, now]);
+  const doneToday = !!plannedToday && state.sessions.some(s => s.status === 'finished' && s.dayId === plannedToday.id);
+  const override: DayOverride | null = useMemo(() => {
+    if (!plannedToday) return null;
+    return rec.overrides[plannedToday.id] ?? Object.values(rec.overrides).find(o => o.swapWith?.dayId === plannedToday.id && o.date === today && o.status !== 'declined') ?? null;
+  }, [rec.overrides, plannedToday, today]);
+  const proposal: AdaptResult | null = useMemo(() => {
+    if (!plannedToday || !state.profile || !state.program || doneToday) return null;
+    return adaptDay({ day: plannedToday, profile: state.profile, program: state.program, sessions: state.sessions, status, band: score?.band ?? null, currentWeek, todayWeekday: todayWeekday() });
+  }, [plannedToday, state.profile, state.program, state.sessions, status, score, currentWeek, doneToday]);
+  const history = useMemo(() => coreHistory(state.activities, iso => localDay(new Date(iso))), [state.activities]);
+  const core = useMemo(() => state.profile ? recommendCore({ band: score?.band ?? null, status, history, today, profile: state.profile, trainingToday: !!plannedToday && !doneToday }) : null, [score, status, history, today, state.profile, plannedToday, doneToday]);
+  const ins = useMemo(() => insights(rec.model, rec.checkins, rec.evaluations, events), [rec.model, rec.checkins, rec.evaluations, events]);
+
+  /** Saves a check-in, updates what the app learned and stores a fresh proposal for today (status 'proposed'). */
+  const saveCheckin = async (c: RecoveryCheckin) => {
+    const sc = recoveryScore(c, events, new Date(c.at));
+    const ck = { ...c, score: sc.score };
+    await app.saveRecoveryCheckin(ck);
+    const model = learn(rec.model, ck, events);
+    const st = regionStatus(events, [...rec.checkins, ck], rec.evaluations, new Date(c.at), today, model);
+    const patch: Parameters<typeof app.saveRecovery>[0] = { model };
+    if (plannedToday && state.profile && state.program && !doneToday) {
+      const prev = rec.overrides[plannedToday.id];
+      if (!prev || prev.status === 'proposed') {
+        const r = adaptDay({ day: plannedToday, profile: state.profile, program: state.program, sessions: state.sessions, status: st, band: sc.band, currentWeek, todayWeekday: todayWeekday() });
+        patch.overrides = { ...rec.overrides, [plannedToday.id]: toOverride(r, plannedToday, today, sc.score) };
+      }
+    }
+    await app.saveRecovery(patch);
+    return sc;
+  };
+  const saveEvaluation = (e: TrainingEvaluation) => app.saveEvaluation(e);
+  return { ...app, rec, today, now, events, checkin, status, score, proposal, override, core, history, insights: ins, saveCheckin, saveEvaluation, doneToday };
+}
+export function toOverride(r: AdaptResult, day: WorkoutDay, date: string, score?: number): DayOverride {
+  return { dayId: day.id, date, createdAt: new Date().toISOString(), status: 'proposed', kind: r.kind, original: r.original, adapted: r.adapted, reasons: r.reasons, changes: r.changes, warnings: r.warnings, mobilityParts: r.mobilityParts, swapWith: r.swapWith, score };
+}

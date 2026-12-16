@@ -14,13 +14,14 @@ import { Bar, Button, Eyebrow, Sheet, Stat, Stepper, cx } from '@/ui/primitives'
 import { ExerciseDemo } from '../exercise/ExerciseDemo';
 import { ExerciseInfo } from '../exercise/ExerciseDetail';
 import { Library } from '../training/Training';
-import { FeedbackSheet } from './FeedbackSheet';
+import { EvaluationSheet } from '../recovery/Sheets';
+import type { TrainingEvaluation } from '@/lib/engine/recovery';
 import { ReplaceSheet } from './ReplaceSheet';
 import { PhaseCard } from '../mobility/PhaseCard';
 import { usePhaseDone } from '../mobility/mobStore';
 
 export function WorkoutMode({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
-  const { t, locale, state, saveSession, finishSession, setPreference, excludeExercise, applyProposal, discardSession } = useApp();
+  const { t, locale, state, saveSession, finishSession, setPreference, excludeExercise, applyProposal, discardSession, saveEvaluation } = useApp();
   const session = state.sessions.find(s => s.id === sessionId);
   const history = useMemo(() => state.sessions.filter(s => s.status === 'finished' && s.id !== sessionId), [state.sessions, sessionId]);
   const [idx, setIdx] = useState(0);
@@ -125,9 +126,10 @@ export function WorkoutMode({ sessionId, onClose }: { sessionId: string; onClose
     const s = { ...session, exercises: [...session.exercises, rx] }; update(s); setIdx(s.exercises.length - 1); setAdding(false);
   };
 
-  const submitFeedback = async (f: Feedback) => {
+  const submitFeedback = async (f: Feedback, ev?: TrainingEvaluation) => {
     const s: Session = { ...session, finishedAt: new Date().toISOString(), status: 'finished' };
     const { newPRs } = await finishSession(s, f);
+    if (ev) await saveEvaluation({ ...ev, at: s.finishedAt! });
     setFeedback(false); setSummary({ newPRs, s: { ...s, feedback: f } });
   };
 
@@ -244,7 +246,7 @@ export function WorkoutMode({ sessionId, onClose }: { sessionId: string; onClose
           <Button variant="soft" className="flex-1" onClick={() => { setPain(false); skip(); }}><SkipForward size={15} />{t('wo.skip')}</Button>
         </div>
       </Sheet>
-      <FeedbackSheet key={String(feedback)} open={feedback} onClose={() => setFeedback(false)} onSubmit={submitFeedback} defaultCompleted={completedSets >= totalSets && session.skipped.length === 0} />
+      <EvaluationSheet key={String(feedback)} open={feedback} onClose={() => setFeedback(false)} session={session} onSubmit={submitFeedback} defaultCompleted={completedSets >= totalSets && session.skipped.length === 0} />
     </div>
   );
 }

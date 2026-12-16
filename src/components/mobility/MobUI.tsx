@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BODY_PARTS, CATS, MOB_EQUIP, MOB_LIBRARY, allowed, blockedReason, filterMob, profileEquipment, type BodyPart, type MobCat, type MobEquip, type MobExercise, type MobSort } from '@/lib/engine/mobility';
+import { BODY_PARTS, CATS, MOB_EQUIP, FULL_LIBRARY, allowed, blockedReason, filterMob, profileEquipment, type BodyPart, type MobCat, type MobEquip, type MobExercise, type MobSort } from '@/lib/engine/mobility';
 import { useApp } from '@/lib/store/app-store';
 import { AlertTriangle, Heart, Pause, Play, Plus, Search } from '@/ui/icons';
 import { Button, Chip, Eyebrow, Sheet, cx, inputCls } from '@/ui/primitives';
@@ -101,7 +101,7 @@ export function MobLibrary({ onPick, pickLabel, initialWhen }: { onPick: (e: Mob
   const [more, setMore] = useState(false);
   const p = state.profile;
   const myEq = p ? profileEquipment(p) : (['none', 'mat', 'wall'] as MobEquip[]);
-  const pool = useMemo(() => [...MOB_LIBRARY, ...mob.custom], [mob.custom]);
+  const pool = useMemo(() => [...FULL_LIBRARY, ...mob.custom], [mob.custom]);
   const list = useMemo(() => filterMob(pool, { q, parts, cats, difficulty: diff, goals: goal, equipment: eq === 'all' ? undefined : eq === 'none' ? ['none', 'mat', 'wall'] : myEq, maxSec: maxSec || undefined, when, favorites: mob.favorites, onlyFav, locale }, sort),
     [pool, q, parts, cats, diff, goal, eq, maxSec, when, onlyFav, sort, mob.favorites, locale]);
   const tog = <T,>(arr: T[], v: T, set: (x: T[]) => void) => set(arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v]);

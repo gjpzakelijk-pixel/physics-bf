@@ -4,6 +4,8 @@ import type { TestResult } from '../engine/performance/tests';
 import type { Activity, ActivitySettings, DailyMetric, Goal, PlannedRoute, Sample } from '../activity/types';
 import { defaultActivitySettings } from '../activity/types';
 import { emptyNutrition, type Checkin, type FoodLog, type NutritionDoc, type NutritionState } from '../nutrition/state';
+import { emptyRecovery, type RecoveryData, type RecoveryDoc } from '../engine/recovery/state';
+import type { RecoveryCheckin, TrainingEvaluation } from '../engine/recovery/model';
 
 export type Plan = 'free' | 'premium';
 
@@ -27,6 +29,8 @@ export interface AppState {
   activitySettings: ActivitySettings;
   /** Nutrition coach (owner-only) */
   nutrition: NutritionState;
+  /** Adaptive training & recovery (owner-only) */
+  recovery: RecoveryData;
   plan: Plan;
   /** ids of sessions that were inserted as development seed data (never mixed up with real data) */
   seedSessionIds: string[];
@@ -35,7 +39,7 @@ export interface AppState {
 }
 
 export const emptyState = (): AppState => ({
-  profile: null, program: null, sessions: [], measurements: [], photos: [], recommendations: [], tests: [], activities: [], dailyMetrics: [], goals: [], routes: [], activitySettings: defaultActivitySettings(), nutrition: emptyNutrition(), plan: 'free',
+  profile: null, program: null, sessions: [], measurements: [], photos: [], recommendations: [], tests: [], activities: [], dailyMetrics: [], goals: [], routes: [], activitySettings: defaultActivitySettings(), nutrition: emptyNutrition(), recovery: emptyRecovery(), plan: 'free',
   seedSessionIds: [], pendingAdapt: null, aiUsage: { week: '', count: 0 },
 });
 
@@ -66,6 +70,9 @@ export interface Repository {
   saveFoodLog(l: FoodLog): Promise<void>;
   deleteFoodLog(id: string): Promise<void>;
   saveCheckin(c: Checkin): Promise<void>;
+  saveRecovery(d: RecoveryDoc): Promise<void>;
+  saveRecoveryCheckin(c: RecoveryCheckin): Promise<void>;
+  saveEvaluation(e: TrainingEvaluation): Promise<void>;
   saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>): Promise<void>;
   exportAll(state: AppState): Promise<Blob>;
   /** Replace all stored data with an imported snapshot (used to move data between devices/addresses). */

@@ -8,6 +8,9 @@ import { noteText } from '@/lib/i18n';
 import { dateFor, isoWeek, programStarted, programWeekRaw, todayWeekday } from '@/lib/dates';
 import { useApp } from '@/lib/store/app-store';
 import { mobBus } from '../mobility/mobStore';
+import { RecoveryHomeCard } from '../recovery/Dashboard';
+import { ProposalCard } from '../recovery/Proposal';
+import { CoreCard } from '../recovery/CoreModule';
 import { motion } from '@/ui/motion';
 import { Clock, Dumbbell, Flame, Moon, Play, Sparkles, Trophy, Check, ChevronRight, Zap } from '@/ui/icons';
 import { Bar, Button, Card, Eyebrow, H1, Ring, Stat, cx } from '@/ui/primitives';
@@ -55,7 +58,7 @@ export function Dashboard({ onStart, goTraining, toast, openPerf, openActs }: { 
   const prs = computePRs(finished).slice(0, 3);
   const restNext = ([1, 2, 3, 4, 5, 6, 7] as number[]).map(o => (wd + o) % 7).find(d => !weekDays.some(x => x.weekday === d) && sportsOnDay(profile, d as 0).length === 0);
   const blockOver = programWeekRaw(program) > program.weeks;
-  const hero = today && !todayDone ? today : null;
+  const hero = today && !todayDone && today.exercises.length ? today : null;
   const sportToday = sportsOnDay(profile, wd)[0];
   const totalMin = hero?.estMinutes ?? 0;
   const lastW = state.measurements.at(-1)?.weightKg ?? profile.weightKg;
@@ -67,6 +70,8 @@ export function Dashboard({ onStart, goTraining, toast, openPerf, openActs }: { 
         <H1 className="mt-2 text-[46px]">{greet},{'\n'}<span className="text-lime">{profile.name}</span></H1>
       </header>
 
+      <RecoveryHomeCard />
+      <ProposalCard onStart={onStart} />
       {state.pendingAdapt && <AdaptCard proposal={state.pendingAdapt} onDone={toast} />}
       {openActs && (
         <Card onClick={openActs} className="p-5 flex items-center gap-4">
@@ -127,6 +132,8 @@ export function Dashboard({ onStart, goTraining, toast, openPerf, openActs }: { 
           </>}
         </div>
       </motion.div>
+
+      <CoreCard />
 
       {/* Week strip */}
       <Card className="p-5">

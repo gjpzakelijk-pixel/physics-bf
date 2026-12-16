@@ -8,6 +8,8 @@ import { emptyState } from './types';
 import { defaultActivitySettings } from '../activity/types';
 import { emptyExtras, emptyNutrition, type Checkin, type FoodLog, type NutritionDoc } from '../nutrition/state';
 import { emptyMemory } from '../nutrition';
+import { emptyRecovery, type RecoveryDoc } from '../engine/recovery/state';
+import { emptyModel, type RecoveryCheckin, type TrainingEvaluation } from '../engine/recovery/model';
 
 type Row = Record<string, any>;
 const metaKey = (uid: string) => `formai:meta:${uid}`;
@@ -29,7 +31,7 @@ export class SupabaseRepository implements Repository {
     if (!prof) return null;
     const soft = (q: PromiseLike<{ data: any; error: any }>) => Promise.resolve(q).then(r => (r.error ? [] : r.data ?? []));
     const since = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
-    const [user, goals, prefs, restr, progs, sessions, meas, recs, tests, acts, dms, ugoals, routes, nprof, nlogs, nchecks] = await Promise.all([
+    const [user, goals, prefs, restr, progs, sessions, meas, recs, tests, acts, dms, ugoals, routes, nprof, nlogs, nchecks, rprof, rchecks, revals] = await Promise.all([
       this.must(sb.from('users').select('plan, locale').eq('id', this.uid).maybeSingle()),
       this.must(sb.from('fitness_goals').select('goal, is_primary')),
       this.must(sb.from('exercise_preferences').select('exercise_id, preference')),
@@ -49,7 +51,12 @@ export class SupabaseRepository implements Repository {
       soft(sb.from('nutrition_profiles').select('*').eq('user_id', this.uid)),
       soft(sb.from('food_logs').select('id, date, data').gte('date', since).order('date')),
       soft(sb.from('nutrition_checkins').select('id, week, data').order('week')),
+      // Recovery (tolerant before migration 0009)
+      soft(sb.from('recovery_profiles').select('*').eq('user_id', this.uid)),
+      soft(sb.from('recovery_checkins').select('id, date, data').gte('date', since).order('date')),
+      soft(sb.from('training_evaluations').select('id, data').order('created_at')),
     ]);
+    const rc = this.rCache(), rp = (rprof as Row[])[0] ?? (rc.overrides || rc.model ? rc : undefined);
     const nc = this.nCache(), np = (nprof as Row[])[0] ?? (nc.prefs || nc.plan ? nc : undefined);
     const p = prof as Row;
     const profile: Profile = {
@@ -112,6 +119,9 @@ export class SupabaseRepository implements Repository {
       dailyMetrics: (dms as Row[]).map(m => ({ id: m.id, date: m.date, type: m.type, value: +m.value, unit: m.unit, source: m.source, quality: m.quality })),
       goals: (ugoals as Row[]).map(g => ({ id: g.id, type: g.type, target: +g.target, distanceM: g.distance_m ?? undefined, exerciseId: g.exercise_id ?? undefined, deadline: g.deadline ?? undefined, createdAt: g.created_at, done: g.done || undefined })),
       routes: (routes as Row[]).map(r => ({ id: r.id, name: r.name, points: r.points, distanceM: +r.distance_m, loop: r.loop, favorite: r.favorite, createdAt: r.created_at })),
+      recovery: { ...emptyRecovery(), ...(rp ? { overrides: rp.overrides ?? {}, model: { ...emptyModel(), ...(rp.model ?? {}) }, prefs: { ...emptyRecovery().prefs, ...(rp.prefs ?? {}) } } : {}),
+        checkins: (rchecks as Row[]).length ? (rchecks as Row[]).map(r => ({ ...r.data, id: r.id, date: r.date })) : rc.checkins ?? [],
+        evaluations: (revals as Row[]).length ? (revals as Row[]).map(r => ({ ...r.data, id: r.id })) : rc.evaluations ?? [] },
       nutrition: { ...emptyNutrition(), ...(np ? { prefs: np.prefs ?? null, memory: { ...emptyMemory(), ...(np.memory ?? {}) }, plan: np.plan ?? null, water: np.water ?? {}, extras: { ...emptyExtras(), ...(np.extras ?? {}) } } : {}),
         logs: (nlogs as Row[]).length ? (nlogs as Row[]).map(r => ({ ...r.data, id: r.id, date: r.date })) : nc.logs ?? [],
         checkins: (nchecks as Row[]).length ? (nchecks as Row[]).map(r => ({ ...r.data, id: r.id, week: r.week })) : nc.checkins ?? [] },
@@ -280,6 +290,23 @@ export class SupabaseRepository implements Repository {
     const { id, week, ...data } = ck; await this.nMust(this.sb.from('nutrition_checkins').upsert({ id, user_id: this.uid, week, data }));
   }
 
+  // Recovery: same tolerant pattern as nutrition (works on this device before migration 0009, syncs afterwards).
+  private rKey = () => `formai:recovery:${this.uid}`;
+  private rCache(): Partial<AppState['recovery']> { try { return JSON.parse(localStorage.getItem(this.rKey()) ?? '{}'); } catch { return {}; } }
+  private rWrite(patch: Partial<AppState['recovery']>) { try { localStorage.setItem(this.rKey(), JSON.stringify({ ...this.rCache(), ...patch })); } catch { /* storage full */ } }
+  async saveRecovery(d: RecoveryDoc) {
+    this.rWrite({ overrides: d.overrides, model: d.model, prefs: d.prefs });
+    await this.nMust(this.sb.from('recovery_profiles').upsert({ user_id: this.uid, overrides: d.overrides, model: d.model, prefs: d.prefs, updated_at: new Date().toISOString() }));
+  }
+  async saveRecoveryCheckin(c: RecoveryCheckin) {
+    const x = this.rCache(); this.rWrite({ checkins: [...(x.checkins ?? []).filter(y => y.id !== c.id), c].slice(-400) });
+    const { id, date, ...data } = c; await this.nMust(this.sb.from('recovery_checkins').upsert({ id, user_id: this.uid, date, data }));
+  }
+  async saveEvaluation(e: TrainingEvaluation) {
+    const x = this.rCache(); this.rWrite({ evaluations: [...(x.evaluations ?? []).filter(y => y.id !== e.id), e].slice(-400) });
+    const { id, ...data } = e; await this.nMust(this.sb.from('training_evaluations').upsert({ id, user_id: this.uid, session_id: /^[0-9a-f-]{36}$/.test(e.sessionId) ? e.sessionId : null, data }));
+  }
+
   async saveMeta(meta: Pick<AppState, 'seedSessionIds' | 'pendingAdapt' | 'aiUsage' | 'plan'>) {
     const { plan: _plan, ...rest } = meta; // plan is server-controlled (Stripe webhook) — never written from the client
     localStorage.setItem(metaKey(this.uid), JSON.stringify(rest));
@@ -296,6 +323,7 @@ export class SupabaseRepository implements Repository {
     for (const g of s.goals ?? []) await this.saveGoal(g);
     for (const r of s.routes ?? []) await this.saveRoute(r);
     if (s.activitySettings) await this.saveActivitySettings(s.activitySettings);
+    if (s.recovery) { const r = s.recovery; await this.saveRecovery({ overrides: r.overrides ?? {}, model: r.model ?? emptyModel(), prefs: r.prefs ?? emptyRecovery().prefs }); for (const c of r.checkins ?? []) await this.saveRecoveryCheckin(c); for (const e of r.evaluations ?? []) await this.saveEvaluation(e); }
     if (s.nutrition) { const n = s.nutrition; await this.saveNutrition(n); for (const l of n.logs ?? []) await this.saveFoodLog(l); for (const c of n.checkins ?? []) await this.saveCheckin(c); }
     for (const r of s.tests ?? []) await this.saveTest({ ...r, id: /^[0-9a-f-]{36}$/.test(r.id) ? r.id : crypto.randomUUID() });
     for (const ph of s.photos) if (ph.url.startsWith('data:')) await this.savePhoto(ph.url);

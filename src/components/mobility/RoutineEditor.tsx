@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { alternatives, MOB_LIBRARY, profileEquipment, routineSeconds, toItem, type MobExercise, type Routine, type RoutineItem } from '@/lib/engine/mobility';
+import { alternatives, FULL_LIBRARY, profileEquipment, routineSeconds, toItem, type MobExercise, type Routine, type RoutineItem } from '@/lib/engine/mobility';
 import { useApp } from '@/lib/store/app-store';
 import { Minus, Play, Plus, Repeat, Trash2 } from '@/ui/icons';
 import { Button, Eyebrow, Segmented, Sheet, cx, inputCls } from '@/ui/primitives';
@@ -54,7 +54,7 @@ export function RoutineEditor({ routine, dayId, onClose, toast }: { routine: Rou
   };
   const resetDay = () => { if (!dayId) return; const d = { ...mob.days[dayId] }; delete d[r.phase === 'cooldown' ? 'cooldown' : 'warmup']; save({ days: { ...mob.days, [dayId]: d } }); onClose(); };
 
-  const alts = replacing != null ? (() => { const e = ex(items[replacing].exId); return e ? alternatives(e, [...MOB_LIBRARY, ...mob.custom], p.restrictions, profileEquipment(p), 10) : []; })() : [];
+  const alts = replacing != null ? (() => { const e = ex(items[replacing].exId); return e ? alternatives(e, [...FULL_LIBRARY, ...mob.custom], p.restrictions, profileEquipment(p), 10) : []; })() : [];
 
   return (
     <Sheet open onClose={onClose} title={t('mob.edit_routine')} full>

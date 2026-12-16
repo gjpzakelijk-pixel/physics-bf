@@ -1,6 +1,8 @@
 'use client';
 // Central client state. UI talks to this; persistence is delegated to a Repository (local or Supabase).
 import type { Checkin, FoodLog, NutritionDoc } from '../nutrition/state';
+import type { DayOverride, RecoveryDoc } from '../engine/recovery/state';
+import type { RecoveryCheckin, TrainingEvaluation } from '../engine/recovery/model';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { analyzeFeedback, applyActions, type CoachAction, type Proposal } from '../engine/adapt';
 import { coachRespond, type CoachReply } from '../engine/coach';
@@ -70,6 +72,16 @@ interface Ctx {
   deleteFood(id: string): Promise<void>;
   addWater(date: string, ml: number): Promise<void>;
   saveNutritionCheckin(c: Checkin): Promise<void>;
+  /** Recovery: merge into the stored recovery record (overrides with originals, model, prefs) */
+  saveRecovery(patch: Partial<RecoveryDoc>): Promise<void>;
+  saveRecoveryCheckin(c: RecoveryCheckin): Promise<void>;
+  saveEvaluation(e: TrainingEvaluation): Promise<void>;
+  /** Accept an adapted day. Swaps change the program (new version, logged); the original stays stored. */
+  acceptOverride(o: DayOverride, adapted?: WorkoutDay): Promise<void>;
+  /** Back to the original plan for a day (undoes a swap too). */
+  restoreOriginal(dayId: string): Promise<void>;
+  /** The planned day as originally generated (before any accepted adaptation). */
+  plannedToday: WorkoutDay | null;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -152,7 +164,10 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
 
   const currentWeek = state.program ? programWeek(state.program) : 1;
   const wd = todayWeekday();
-  const today = state.program && programStarted(state.program) ? state.program.days.find(d => d.week === currentWeek && d.weekday === wd) ?? null : null;
+  const plannedToday = state.program && programStarted(state.program) ? state.program.days.find(d => d.week === currentWeek && d.weekday === wd) ?? null : null;
+  // An accepted recovery adaptation replaces today's session (same day id, so progress tracking stays correct).
+  const ov = plannedToday ? state.recovery.overrides[plannedToday.id] : undefined;
+  const today = plannedToday && ov && (ov.status === 'accepted' || ov.status === 'edited') && ov.kind !== 'swap' ? { ...ov.adapted, id: plannedToday.id, weekday: plannedToday.weekday, week: plannedToday.week } : plannedToday;
   const activeSession = state.sessions.find(s => s.status !== 'finished') ?? null;
 
   const setLocale = (l: Locale) => {
@@ -384,12 +399,37 @@ export function AppProvider({ repo, children, initialLocale = 'en', onSignOut }:
   const deleteFood = async (id: string) => { setState(s => ({ ...s, nutrition: { ...s.nutrition, logs: s.nutrition.logs.filter(x => x.id !== id) } })); await q.deleteFoodLog(id); };
   const addWater = async (date: string, ml: number) => { const w = stateRef.current.nutrition.water; await saveNutrition({ water: { ...w, [date]: Math.max(0, (w[date] ?? 0) + ml) } }); };
   const saveNutritionCheckin = async (c: Checkin) => { setState(s => ({ ...s, nutrition: { ...s.nutrition, checkins: [...s.nutrition.checkins.filter(x => x.id !== c.id), c] } })); await q.saveCheckin(c); };
+  const recoveryDoc = (r: AppState['recovery']): RecoveryDoc => ({ overrides: r.overrides, model: r.model, prefs: r.prefs });
+  const saveRecovery = async (p2: Partial<RecoveryDoc>) => {
+    const next = { ...stateRef.current.recovery, ...p2 }; stateRef.current = { ...stateRef.current, recovery: next };
+    setState(s => ({ ...s, recovery: { ...s.recovery, ...p2 } })); await q.saveRecovery(recoveryDoc(next));
+  };
+  const saveRecoveryCheckin = async (c: RecoveryCheckin) => { setState(s => ({ ...s, recovery: { ...s.recovery, checkins: [...s.recovery.checkins.filter(x => x.id !== c.id), c] } })); stateRef.current = { ...stateRef.current, recovery: { ...stateRef.current.recovery, checkins: [...stateRef.current.recovery.checkins.filter(x => x.id !== c.id), c] } }; await q.saveRecoveryCheckin(c); };
+  const saveEvaluation = async (e: TrainingEvaluation) => { setState(s => ({ ...s, recovery: { ...s.recovery, evaluations: [...s.recovery.evaluations.filter(x => x.id !== e.id), e] } })); stateRef.current = { ...stateRef.current, recovery: { ...stateRef.current.recovery, evaluations: [...stateRef.current.recovery.evaluations.filter(x => x.id !== e.id), e] } }; await q.saveEvaluation(e); };
+  const swapWeekdays = async (aId: string, bId: string, reason: string) => {
+    const st = stateRef.current; if (!st.program) return;
+    const prog = structuredClone(st.program); const a = prog.days.find(d => d.id === aId), b = prog.days.find(d => d.id === bId); if (!a || !b) return;
+    [a.weekday, b.weekday] = [b.weekday, a.weekday];
+    prog.version += 1; prog.adjustments = [...prog.adjustments, { at: new Date().toISOString(), reason: { key: reason }, changes: [{ key: 'rc.adj.swapped', params: { a: a.title, b: b.title } }] }];
+    stateRef.current = { ...stateRef.current, program: prog }; setState(s => ({ ...s, program: prog })); await q.saveProgram(prog, true);
+  };
+  const acceptOverride = async (o: DayOverride, adapted?: WorkoutDay) => {
+    const next: DayOverride = { ...o, status: adapted ? 'edited' : 'accepted', adapted: adapted ?? o.adapted };
+    if (o.kind === 'swap' && o.swapWith) await swapWeekdays(o.dayId, o.swapWith.dayId, 'rc.adj.swap');
+    await saveRecovery({ overrides: { ...stateRef.current.recovery.overrides, [o.dayId]: next } });
+  };
+  const restoreOriginal = async (dayId: string) => {
+    const o = stateRef.current.recovery.overrides[dayId]; if (!o) return;
+    if (o.kind === 'swap' && o.swapWith && (o.status === 'accepted' || o.status === 'edited')) await swapWeekdays(o.dayId, o.swapWith.dayId, 'rc.adj.restore');
+    await saveRecovery({ overrides: { ...stateRef.current.recovery.overrides, [dayId]: { ...o, status: 'declined' } } });
+  };
   const deleteData = async () => { await repo.deleteAll(); setState(emptyState()); onSignOut?.(); };
 
   const value: Ctx = { ready, state, t, locale, repoKind: repo.kind, currentWeek, today, activeSession, setLocale, completeOnboarding, updateProfile, regenerate,
     setPreference, excludeExercise, startSession, saveSession, finishSession, discardSession, applyProposal, rejectProposal, dismissAdapt, askCoach, canAdjust,
     logWeight, addPhoto, loadSeed, clearSeed, setPlan, exportData, snapshot, importSnapshot, deleteData, syncError, retrySync, loadError, addTest, deleteTest, checkin,
     saveActivity, deleteActivity, ensureSamples, importMetrics, deleteMetrics, saveGoal, deleteGoal, saveRoute, deleteRoute, setActivitySettings,
-    saveNutrition, logFood, deleteFood, addWater, saveNutritionCheckin };
+    saveNutrition, logFood, deleteFood, addWater, saveNutritionCheckin,
+    saveRecovery, saveRecoveryCheckin, saveEvaluation, acceptOverride, restoreOriginal, plannedToday };
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BODY_PARTS, BUILTIN_ROUTINES, CATS, MOB_LIBRARY, TRAIN_TYPES, generateRoutine, profileEquipment, routineSeconds, type BodyPart, type MobCat, type MobEquip, type MobExercise, type Routine, type RoutinePhase, type TrainType } from '@/lib/engine/mobility';
+import { BODY_PARTS, BUILTIN_ROUTINES, CATS, FULL_LIBRARY, TRAIN_TYPES, generateRoutine, profileEquipment, routineSeconds, type BodyPart, type MobCat, type MobEquip, type MobExercise, type Routine, type RoutinePhase, type TrainType } from '@/lib/engine/mobility';
 import { noteText } from '@/lib/i18n';
 import { useApp } from '@/lib/store/app-store';
 import { ChevronLeft, Copy, Play, Plus, Sparkles, Trash2 } from '@/ui/icons';
@@ -204,7 +204,7 @@ function CustomForm({ open, onClose, onSave }: { open: boolean; onClose: () => v
   const [sides, setSides] = useState(false);
   const [steps, setSteps] = useState('');
   const [like, setLike] = useState('');
-  const pool = MOB_LIBRARY;
+  const pool = FULL_LIBRARY;
   const likeEx = pool.find(e => e.id === like);
   const ok = name.trim() && parts.length && steps.trim();
   const submit = () => {

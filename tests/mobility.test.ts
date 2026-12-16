@@ -1,7 +1,7 @@
 // Warm-up / mobility library + generator tests.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BODY_PARTS, BUILTIN_ROUTINES, CATS, MOB_LIBRARY, alternatives, allowed, filterMob, generateRoutine, getMob, routineSeconds, type GenInput, type TrainType } from '../src/lib/engine/mobility';
+import { FULL_LIBRARY, BODY_PARTS, BUILTIN_ROUTINES, CATS, MOB_LIBRARY, alternatives, allowed, filterMob, generateRoutine, getMob, routineSeconds, type GenInput, type TrainType } from '../src/lib/engine/mobility';
 import { POSES } from '../src/components/exercise/poses';
 
 test('library: at least 100 unique, complete, bilingual exercises with real animations', () => {
@@ -21,7 +21,7 @@ test('library: at least 100 unique, complete, bilingual exercises with real anim
 });
 
 test('every category and every body-part filter has exercises', () => {
-  for (const c of CATS) assert.ok(MOB_LIBRARY.some(e => e.cats.includes(c)), `category ${c}`);
+  for (const c of CATS) assert.ok(FULL_LIBRARY.some(e => e.cats.includes(c)), `category ${c}`);
   for (const p of BODY_PARTS) assert.ok(filterMob(MOB_LIBRARY, { parts: [p], locale: 'nl' }).length >= 3, `part ${p}`);
   const requested = ['arm_circles', 'shoulder_rolls', 'hip_circles', 'leg_swings_front', 'high_knees', 'jumping_jacks', 'ankle_rotations', 'walking_lunges', 'worlds_greatest', 'thoracic_rotation', 'band_pull_apart', 'shadowboxing_light', 'jump_rope_easy', 'dynamic_hamstring', 'scap_pushups',
     'standing_quad_stretch', 'seated_hamstring_stretch', 'butterfly_stretch', 'hip_flexor_stretch', 'calf_stretch_wall', 'childs_pose', 'cobra_stretch', 'chest_stretch_wall', 'triceps_stretch', 'cross_body_shoulder', 'figure_four', 'pigeon_pose', 'supine_twist', 'foam_quads', 'diaphragmatic_breathing'];

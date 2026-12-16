@@ -18,11 +18,14 @@ import { PerformanceHub } from './performance/PerformanceHub';
 import { MobilityRoot } from './mobility/MobilityHub';
 import { ActivitiesHub } from './activity/ActivitiesHub';
 import { NutritionHub } from './nutrition/NutritionHub';
+import { RecoveryRoot } from './recovery/RecoveryRoot';
+import { recBus } from './recovery/useRecovery';
 
 type Tab = 'home' | 'training' | 'coach' | 'food' | 'perf' | 'acts' | 'progress' | 'profile';
 
 export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSignIn?: () => void }) {
-  const { ready, state, t, today, activeSession, startSession, syncError, retrySync, loadError } = useApp();
+  const { ready, state, t, today, plannedToday, activeSession, startSession, syncError, retrySync, loadError } = useApp();
+  const [pendingStart, setPendingStart] = useState(false);
   const [tab, setTab] = useState<Tab>('home');
   const [onboarding, setOnboarding] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -31,6 +34,14 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const toast = useCallback((m: string) => { setToastMsg(m); clearTimeout(timer.current); timer.current = setTimeout(() => setToastMsg(null), 2600); }, []);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [tab]);
+  // After the pre-workout check-in: start right away when the plan stays the same, otherwise show the proposal first.
+  useEffect(() => {
+    if (!pendingStart) return;
+    setPendingStart(false);
+    const ov = plannedToday ? state.recovery.overrides[plannedToday.id] : undefined;
+    if (!ov || ov.kind === 'as_planned' || ov.status !== 'proposed') { if (today) setWorkoutId(startSession(today).id); }
+    else { setTab('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); toast(t('rc.prop.title')); }
+  }, [pendingStart]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ready) return <Splash />;
   // Never show the welcome/onboarding screen when loading failed — the user's data still exists.
@@ -52,9 +63,15 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
   }
   if (editing) return <Onboarding initial={state.profile} onDone={() => { setEditing(false); toast('✓'); }} onCancel={() => setEditing(false)} />;
 
-  const start = (day?: WorkoutDay | null) => {
+  const start = (day?: WorkoutDay | null, skipCheck = false) => {
     if (activeSession) { setWorkoutId(activeSession.id); return; }
-    const d = day ?? today; if (!d) return;
+    const isToday = !!day && !!plannedToday && day.id === plannedToday.id;
+    const d = isToday ? today : day ?? today; if (!d) return;
+    const todayIso = (() => { const x = new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })();
+    if (!skipCheck && (!day || isToday) && state.recovery.prefs.dailyCheckin && !state.recovery.checkins.some(c => c.date === todayIso)) {
+      recBus.open({ kind: 'checkin', then: () => setPendingStart(true) }); return;
+    }
+    if (!d.exercises.length) return;
     setWorkoutId(startSession(d).id);
   };
 
@@ -107,6 +124,7 @@ export function AppShell({ onSignOut, onSignIn }: { onSignOut?: () => void; onSi
           {t('sync.failed')} · <span className="underline">{t('sync.retry')}</span>
         </button>
       )}
+      <RecoveryRoot onStart={() => start(null, true)} />
       <MobilityRoot toast={toast} />
       <Toast msg={toastMsg} />
     </div>
