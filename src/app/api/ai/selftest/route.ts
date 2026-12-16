@@ -9,6 +9,13 @@ export const dynamic = 'force-dynamic';
 const ok = (got: string | null) => { const w = process.env.CRON_SECRET ?? ''; if (!w || !got) return false; const a = Buffer.from(got), b = Buffer.from(w); return a.length === b.length && timingSafeEqual(a, b); };
 export async function GET(req: Request) {
   if (!ok(req.headers.get('x-cron-secret') ?? new URL(req.url).searchParams.get('secret'))) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  if (new URL(req.url).searchParams.get('photo')) {
+    // 1×1 px image through the real meal-photo route logic is not possible without a session, so call the vision endpoint directly
+    const key = process.env.OPENAI_API_KEY; if (!key) return NextResponse.json({ ok: false, error: 'no OPENAI_API_KEY' });
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFeEQHbQSAP/0D/Gd0nOtAAAAAElFTkSuQmCC';
+    const r = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ model: process.env.AI_MODEL_VISION ?? 'gpt-5.4-mini', store: false, max_output_tokens: 300, input: [{ role: 'user', content: [{ type: 'input_image', image_url: png }, { type: 'input_text', text: 'What color is this image? One word.' }] }] }) });
+    const j = await r.json(); return NextResponse.json({ ok: r.ok, status: r.status, text: (j.output_text ?? JSON.stringify(j).slice(0, 300)) });
+  }
   const p = provider(req); if (!p) return NextResponse.json({ ok: false, error: 'no provider' });
   const tier = new URL(req.url).searchParams.get('tier') === 'smart' ? 'smart' : 'fast', model = p.model(tier);
   const tools = [{ type: 'function', name: 'get_minutes', strict: true, description: 'Planned workout minutes for a weekday (0=Monday).', parameters: { type: 'object', properties: { weekday: { type: 'integer' } }, required: ['weekday'], additionalProperties: false } }];
