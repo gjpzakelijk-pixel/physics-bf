@@ -56,6 +56,7 @@ export const Crown = mk('Crown', p('M3 8l4 4 5-7 5 7 4-4-2 11H5z'));
 export const Bot = mk('Bot', '<rect x="4" y="8" width="16" height="12" rx="3"/>' + p('M12 4v4M9 13h.01M15 13h.01M2 14h2M20 14h2'));
 export const Activity = mk('Activity', p('M22 12h-4l-3 9L9 3l-3 9H2'));
 export const Volume2 = mk('Volume2', p('M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14'));
+export const Music = mk('Music', p('M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'));
 export const VolumeX = mk('VolumeX', p('M11 5 6 9H2v6h4l5 4V5zM22 9l-6 6M16 9l6 6'));
 export const Maximize = mk('Maximize', p('M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3'));
 export const Copy = mk('Copy', '<rect x="9" y="9" width="13" height="13" rx="2"/>' + p('M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'));

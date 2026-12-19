@@ -1,11 +1,15 @@
 // Small browser helpers for drills: spoken commands and beeps. Both fail silently where unsupported.
+// They follow the app-wide audio settings, so external music keeps playing (see lib/audio/audio.ts).
+import { applyBaseSession, duckFor, getAudioPrefs, soundGain, speechSec, voiceOn } from '@/lib/audio/audio';
 let ctx: AudioContext | null = null;
 
 export function beep(freq = 880, ms = 160, vol = 0.25) {
   try {
     const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
-    if (!AC) return;
+    if (!AC || !getAudioPrefs().sounds) return;
+    applyBaseSession();
     ctx = ctx ?? new AC();
+    vol = vol * soundGain(); if (vol > 0.001) duckFor(ms / 1000);
     const c = ctx!;
     if (c.state === 'suspended') c.resume();
     const o = c.createOscillator(), g = c.createGain();
@@ -20,10 +24,11 @@ export function unlockAudio() { beep(440, 20, 0.0001); try { window.speechSynthe
 
 export function speak(text: string, locale: 'en' | 'nl') {
   try {
-    const s = window.speechSynthesis; if (!s) return;
+    const s = window.speechSynthesis; if (!s || !voiceOn()) return;
     s.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = locale === 'nl' ? 'nl-NL' : 'en-GB'; u.rate = 1.1;
+    u.lang = locale === 'nl' ? 'nl-NL' : 'en-GB'; u.rate = 1.1; u.volume = Math.max(0.2, getAudioPrefs().volume / 100);
+    duckFor(speechSec(text));
     s.speak(u);
   } catch { /* no speech */ }
 }

@@ -17,6 +17,8 @@ import { Button, Chip, Eyebrow, Segmented, Stepper, cx, inputCls } from '@/ui/pr
 import { hrHub } from './hrHub';
 import { LockOverlay } from './LiveActivity';
 import * as A from './timerAudio';
+import { setAudioPrefs } from '@/lib/audio/audio';
+import { useAudioPrefs } from '../settings/AudioSettings';
 
 const TYPES = ['sparring', 'bag', 'pads', 'shadow', 'technique', 'footwork', 'conditioning', 'circuit'] as const;
 const SPORTS: ActivitySport[] = ['boxing', 'kickboxing', 'muay_thai', 'mma', 'hiit', 'outdoor_intervals', 'indoor_ride', 'gym', 'other'];
@@ -50,6 +52,7 @@ export function RoundTimer({ onDone, resumeRec }: { onDone: (a: Activity) => voi
     return st.timer ? { ...d, ...st.timer, mixMusic: (st.timer as any).audioV === 2 ? st.timer.mixMusic : false, audioV: 2, colors: { ...d.colors, ...st.timer.colors }, cfg: sanitize(st.timer.cfg) } as TimerPrefs : d;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [pr, setPr] = useState<TimerPrefs>(initial);
+  const audio = useAudioPrefs();
   const [running, setRunning] = useState<Rec | null>(resumeRec ?? null);
   const [presetName, setPresetName] = useState('');
   const [showColors, setShowColors] = useState(false);
@@ -155,7 +158,7 @@ export function RoundTimer({ onDone, resumeRec }: { onDone: (a: Activity) => voi
         <Switch on={pr.countWork} label={t('tm.count_work')} onClick={() => set({ countWork: !pr.countWork })} />
         {pr.mode !== 'sounds' && <Switch on={pr.spokenCount} label={t('tm.spoken_count')} onClick={() => set({ spokenCount: !pr.spokenCount })} />}
         {A.vibrateSupported() ? <Switch on={pr.vibrate} label={t('tm.vibrate')} onClick={() => set({ vibrate: !pr.vibrate })} /> : <p className="text-[11.5px] text-mute">{t('tm.no_vibrate')}</p>}
-        <Switch on={pr.mixMusic} label={t('tm.mix')} onClick={() => set({ mixMusic: !pr.mixMusic })} />
+        <Switch on={audio.allowMusic} label={t('tm.mix')} onClick={() => setAudioPrefs({ allowMusic: !audio.allowMusic })} />
         <p className="text-[11.5px] text-mute">{t('tm.music_note')}</p>
         <Button variant="soft" size="sm" onClick={() => preview('bell')}><Volume2 size={15} />{t('tm.test')}</Button>
         <p className="text-[11.5px] text-mute">{t('tm.bt_audio_note')}</p>

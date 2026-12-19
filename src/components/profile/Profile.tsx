@@ -9,6 +9,7 @@ import { Check, Crown, Download, Globe, LogOut, Repeat, Send, Shield, Trash2, Za
 import { Button, Card, Chip, Eyebrow, H1, Segmented, Sheet, cx, inputCls } from '@/ui/primitives';
 import { PREF_ICONS } from '../exercise/ExerciseDetail';
 import { CopyDataSheet, ImportDataSheet } from './DataTransfer';
+import { AudioSettingsCard } from '../settings/AudioSettings';
 
 export function ProfileScreen({ onEdit, onSignOut, toast }: { onEdit: () => void; onSignOut?: () => void; toast: (m: string) => void }) {
   const { t, locale, setLocale, state, repoKind, setPreference, exportData, deleteData, loadSeed, clearSeed, setPlan } = useApp();
@@ -60,6 +61,8 @@ export function ProfileScreen({ onEdit, onSignOut, toast }: { onEdit: () => void
         </div>
         <Button className="w-full mt-4" onClick={() => toast(t('pr.premium_soon'))}>{t('pr.upgrade')}</Button>
       </Card>
+
+      <AudioSettingsCard />
 
       {prefs.length > 0 && (
         <Card className="p-5">

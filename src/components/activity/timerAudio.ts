@@ -3,6 +3,7 @@
 // Bluetooth speakers / AirPods / gym systems therefore work automatically: the OS routes the audio, no pairing in-app.
 // Voice uses the device's own text-to-speech (no API calls). Everything fails silently where unsupported.
 import type { CueId } from '@/lib/activity/interval';
+import { applyBaseSession, duckFor, getAudioPrefs, soundGain, speechSec, voiceOn } from '@/lib/audio/audio';
 
 export type SoundPack = 'classic' | 'fight' | 'digital' | 'soft';
 export type SoundName = 'bell' | 'bell3' | 'clap3' | 'tick' | 'warn' | 'start_long' | 'blip';
@@ -12,7 +13,9 @@ const AC = () => (typeof window !== 'undefined' ? (window as any).AudioContext |
 const OAC = () => (typeof window !== 'undefined' ? (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext : undefined);
 
 let ctx: AudioContext | null = null;
-function newContext(A: any) { ctx = new A(); master = ctx!.createGain(); master!.connect(ctx!.destination); master!.gain.value = muted ? 0 : volume; }
+function newContext(A: any) { ctx = new A(); master = ctx!.createGain(); master!.connect(ctx!.destination); master!.gain.value = gainNow(); }
+/** Timer volume × the app-wide training-sound volume (Settings → Audio). */
+const gainNow = () => (muted ? 0 : volume * soundGain());
 let master: GainNode | null = null;
 const cache = new Map<string, AudioBuffer>();
 let volume = 0.9;
@@ -23,7 +26,8 @@ let muted = false;
  * 'playback' puts it on the media channel (audible in silent mode, but iOS pauses other music);
  * 'ambient' mixes with Spotify/Apple Music but obeys the silent switch. Safari 16.4+; ignored elsewhere.
  */
-function setSession(type: 'ambient' | 'playback') { try { const s = (navigator as any).audioSession; if (s) s.type = type; } catch { /* unsupported */ } }
+// The session type now follows the app-wide audio setting (applyBaseSession); kept for reference:
+// 'playback' = exclusive (stops Spotify), 'ambient' = mixes with other apps.
 
 /** Older iOS without navigator.audioSession: a looping silent <audio> element moves Web Audio to the media channel. */
 let keepAlive: HTMLAudioElement | null = null;
@@ -154,12 +158,14 @@ async function buffer(pack: SoundPack, name: SoundName) {
 }
 
 /** Call from the Start tap (user gesture): creates/resumes the audio context and pre-renders the pack. */
-export async function unlock(pack: SoundPack, mixWithMusic = false) {
+export async function unlock(pack: SoundPack, _mixWithMusic = false) {
   const A = AC(); if (!A) return false;
-  setSession(mixWithMusic ? 'ambient' : 'playback');
-  if (!mixWithMusic) startKeepAlive();
+  // app-wide setting decides: mix with the user's music (default) or exclusive playback
+  const mixWithMusic = getAudioPrefs().allowMusic;
+  applyBaseSession();
+  if (!mixWithMusic) startKeepAlive(); else release();
   if (!ctx || (ctx.state as string) === 'closed') newContext(A);
-  master!.gain.value = muted ? 0 : volume;
+  master!.gain.value = gainNow();
   if (ctx!.state !== 'running') {
     // iOS home-screen apps sometimes leave the context 'interrupted' and resume() never settles → start a fresh one
     const ok = await Promise.race([ctx!.resume().then(() => true, () => false), new Promise<boolean>(r => setTimeout(() => r(false), 800))]);
@@ -174,15 +180,17 @@ export async function unlock(pack: SoundPack, mixWithMusic = false) {
 
 /** Plays a sound now (or at `when` seconds from now). Returns its length in seconds. */
 export async function play(pack: SoundPack, name: SoundName, when = 0) {
-  if (!ctx || !master) return 0;
+  if (!ctx || !master || !getAudioPrefs().sounds) return 0;
+  master.gain.value = gainNow();
   if (ctx.state !== 'running') { try { await ctx.resume(); } catch { return 0; } }
   const b = await buffer(pack, name); if (!b) return 0;
+  duckFor(when + RECIPES[pack][name][0]);
   const s = ctx.createBufferSource(); s.buffer = b; s.connect(master); s.start(ctx.currentTime + when);
   return RECIPES[pack][name][0];
 }
 
-export function setVolume(v: number) { volume = Math.min(1, Math.max(0, v)); if (master) master.gain.value = muted ? 0 : volume; }
-export function setMuted(m: boolean) { muted = m; if (master) master.gain.value = m ? 0 : volume; if (m) try { window.speechSynthesis?.cancel(); } catch { /* ignore */ } }
+export function setVolume(v: number) { volume = Math.min(1, Math.max(0, v)); if (master) master.gain.value = gainNow(); }
+export function setMuted(m: boolean) { muted = m; if (master) master.gain.value = gainNow(); if (m) try { window.speechSynthesis?.cancel(); } catch { /* ignore */ } }
 export const isMuted = () => muted;
 export const audioState = () => ctx?.state ?? 'none';
 export const audioSupported = () => !!AC();
@@ -191,13 +199,14 @@ export const speechSupported = () => typeof window !== 'undefined' && 'speechSyn
 let speakTimer: ReturnType<typeof setTimeout> | undefined;
 /** Speak after `delaySec` (so it doesn't talk over a gong); a newer phrase replaces a pending/older one. */
 export function say(text: string, locale: 'en' | 'nl', delaySec = 0) {
-  if (muted || !speechSupported()) return;
+  if (muted || !voiceOn() || !speechSupported()) return;
   clearTimeout(speakTimer);
   speakTimer = setTimeout(() => {
     try {
       const s = window.speechSynthesis; s.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = locale === 'nl' ? 'nl-NL' : 'en-GB'; u.rate = 1.05; u.volume = Math.max(0.2, volume);
+      u.lang = locale === 'nl' ? 'nl-NL' : 'en-GB'; u.rate = 1.05; u.volume = Math.max(0.2, volume * getAudioPrefs().volume / 100);
+      duckFor(speechSec(text));
       const v = s.getVoices().find(x => x.lang?.toLowerCase().startsWith(locale)); if (v) u.voice = v;
       s.speak(u);
     } catch { /* no speech */ }

@@ -13,6 +13,7 @@ import { Button, Card, Eyebrow, Sheet, cx, inputCls } from '@/ui/primitives';
 import { useNutrition } from '../nutrition/useNutrition';
 import { recBus, useRecBus, useRecovery } from '../recovery/useRecovery';
 import { buildSnapshot } from './snapshot';
+import { duckFor, getAudioPrefs, playClip, speechSec, stopClip } from '@/lib/audio/audio';
 
 // ───────── status (cached per page load) ─────────
 export interface AiStatus { ready: boolean; via: 'openai' | 'gateway' | null; fast: string | null; smart: string | null; signedIn: boolean; consent: boolean; voiceReply: boolean; proactive: boolean; admin: boolean }
@@ -120,10 +121,12 @@ function useVoiceInput(onText: (t: string) => void) {
 }
 let audioEl: HTMLAudioElement | null = null;
 async function speak(text: string, locale: string) {
-  audioEl?.pause(); window.speechSynthesis?.cancel();
+  audioEl?.pause(); stopClip(); window.speechSynthesis?.cancel();
   const res = await fetch('/api/ai/speech', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: text.slice(0, 1200), requestId: uuid() }) }).catch(() => null);
+  // keep the user's music playing: decode and play through Web Audio (no exclusive audio focus)
+  if (res?.ok && getAudioPrefs().allowMusic) { if (await playClip(await res.clone().arrayBuffer())) return; }
   if (res?.ok) { const url = URL.createObjectURL(await res.blob()); audioEl = new Audio(url); audioEl.onended = () => URL.revokeObjectURL(url); try { await audioEl.play(); return; } catch { /* autoplay blocked → device voice */ } }
-  if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(text); u.lang = locale === 'en' ? 'en-GB' : 'nl-NL'; window.speechSynthesis.speak(u); }
+  if ('speechSynthesis' in window) { duckFor(speechSec(text)); const u = new SpeechSynthesisUtterance(text); u.lang = locale === 'en' ? 'en-GB' : 'nl-NL'; window.speechSynthesis.speak(u); }
 }
 
 // ───────── proposal card ─────────
